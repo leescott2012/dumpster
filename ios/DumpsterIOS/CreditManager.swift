@@ -33,10 +33,11 @@ final class CreditManager: ObservableObject {
         let displayPrice: String
         let badge: String?
 
+        // Matches web CREDIT_PACKS and server/appleIAP.ts.
         static let all: [CreditPack] = [
-            CreditPack(id: "com.dumpster.credits.50",  credits: 50,  displayPrice: "$1.99", badge: nil),
-            CreditPack(id: "com.dumpster.credits.200", credits: 200, displayPrice: "$4.99", badge: "⭐ Popular"),
-            CreditPack(id: "com.dumpster.credits.500", credits: 500, displayPrice: "$9.99", badge: nil),
+            CreditPack(id: "com.dumpster.credits.100", credits: 100, displayPrice: "$2.99",  badge: "Quick fix"),
+            CreditPack(id: "com.dumpster.credits.300", credits: 300, displayPrice: "$6.99",  badge: "Popular"),
+            CreditPack(id: "com.dumpster.credits.800", credits: 800, displayPrice: "$14.99", badge: "Best value"),
         ]
     }
 
@@ -64,7 +65,11 @@ final class CreditManager: ObservableObject {
         }
         // Sign-in / sign-out / token refresh → re-read.
         authSub = AuthManager.shared.$session.dropFirst().sink { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+            Task { @MainActor in
+                self?.refresh()
+                // A purchase made while signed out (or offline) is still unfinished: report it now.
+                await self?.drainCreditTransaction(Transaction.unfinished)
+            }
         }
         refresh()
     }
@@ -126,7 +131,7 @@ final class CreditManager: ObservableObject {
         do {
             let data = try await SupabaseClient.shared.get(
                 table: "profiles",
-                query: "id=eq.\(uid)&select=credits,daily_credits_remaining,daily_credits_reset_at,subscription_tier",
+                query: "id=eq.\(uid)&select=credits,daily_credits_remaining,daily_credits_reset_at",
                 jwt: jwt)
             guard let row = SupabaseClient.firstRow(data) else { return }
             let purchased = (row["credits"] as? NSNumber)?.intValue ?? 0
@@ -134,7 +139,7 @@ final class CreditManager: ObservableObject {
             // Display only — the server performs the real 24h reset on the next spend.
             if let s = row["daily_credits_reset_at"] as? String, let d = Self.parseISO(s),
                Date().timeIntervalSince(d) > 24 * 3600 {
-                daily = (row["subscription_tier"] as? String) == "pro" ? 200 : 15
+                daily = 0   // no daily refill any more; Pro is a monthly pool
             }
             balance = purchased + daily
             hasLoaded = true
@@ -219,7 +224,7 @@ final class CreditManager: ObservableObject {
     /// purchase — the user already paid Apple, so a network hiccup here shouldn't cost
     /// them credits they're owed. Failures are logged, not surfaced to the UI.
     /// Returns true only on HTTP 200. Server dedupes by Apple transactionId, so retries are safe.
-    private func reportPurchaseToServer(jws: String) async -> Bool {
+    func reportPurchaseToServer(jws: String) async -> Bool {
         guard let jwt = AuthManager.shared.jwt else { return false }
 
         var req = URLRequest(url: baseURL.appendingPathComponent("api/iap-verify"))
@@ -243,7 +248,7 @@ final class CreditManager: ObservableObject {
         return false
     }
 
-    /// Re-reports credit-pack transactions left unfinished (failed report, app killed, offline).
+    /// Re-reports credit-pack and Pro transactions left unfinished (failed report, app killed, offline).
     /// Finishes only on server 200. Covers Transaction.unfinished at launch + Transaction.updates.
     private func listenForCreditTransactions() {
         listenerTask = Task.detached { [weak self] in
@@ -256,7 +261,8 @@ final class CreditManager: ObservableObject {
         do {
             for try await result in seq {
                 guard case .verified(let tx) = result,
-                      CreditPack.all.contains(where: { $0.id == tx.productID }) else { continue }
+                      CreditPack.all.contains(where: { $0.id == tx.productID })
+                        || SubscriptionManager.productIDs.contains(tx.productID) else { continue }
                 if await reportPurchaseToServer(jws: result.jwsRepresentation) {
                     await tx.finish()
                     await MainActor.run { refreshSoonAndLater() }

@@ -12,7 +12,7 @@ struct PaywallView: View {
     @ObservedObject private var referral = ReferralManager.shared
     @State private var friendCode = ""
     @State private var codeSaved = false
-    @State private var selectedPlan: SubscriptionManager.Plan = .all[2] // default to yearly
+    @State private var selectedPlan: SubscriptionManager.Plan = .all[0] // default to monthly, like web
 
     private let gold = Color(red: 200/255, green: 169/255, blue: 110/255)
 
@@ -32,14 +32,13 @@ struct PaywallView: View {
 
                     header
                     if sub.isPro {
-                        proActiveBadge.padding(.bottom, 24)
-                    } else {
-                        balancePill.padding(.bottom, 22)
+                        proActiveBadge.padding(.bottom, 12)
                     }
+                    balancePill.padding(.bottom, 22)
 
                     // ── Subscription Plans ──
                     if !sub.isPro {
-                        sectionLabel("DUMPSTER PRO", subtitle: "Unlimited AI · No credit limits")
+                        sectionLabel("DUMPSTER PRO", subtitle: "300 AI credits every month")
                             .padding(.bottom, 12)
                         VStack(spacing: 10) {
                             ForEach(SubscriptionManager.Plan.all) { plan in
@@ -157,11 +156,11 @@ struct PaywallView: View {
                     .font(.system(size: 28, weight: .bold))
                     .foregroundColor(gold)
             }
-            Text(sub.isPro ? "You're a Pro ✦" : "Unlock Everything")
+            Text(sub.isPro ? "You're a Pro ✦" : "Go Pro")
                 .font(.system(size: 26, weight: .black))
                 .foregroundColor(.white)
             Text(sub.isPro
-                 ? "Unlimited AI captions, vibe checks, and analysis."
+                 ? "300 AI credits every month."
                  : "AI captions, vibe checks, photo analysis,\nand auto-generate dumps.")
                 .font(.system(size: 13))
                 .foregroundColor(.white.opacity(0.5))
@@ -317,7 +316,7 @@ private struct PackRow: View {
     @ObservedObject private var credits = CreditManager.shared
 
     private let gold = Color(red: 200/255, green: 169/255, blue: 110/255)
-    private var isPopular: Bool { pack.badge != nil }
+    private var isPopular: Bool { pack.badge == "Popular" }
 
     var body: some View {
         Button {
@@ -333,9 +332,6 @@ private struct PackRow: View {
                             .font(.system(size: 16, weight: .bold))
                             .foregroundColor(.white)
                     }
-                    Text("≈ \(pack.credits) AI actions")
-                        .font(.system(size: 11))
-                        .foregroundColor(.white.opacity(0.4))
                 }
 
                 Spacer()
@@ -351,7 +347,7 @@ private struct PackRow: View {
                             .background(gold.opacity(0.15))
                             .clipShape(Capsule())
                     }
-                    Text(pack.displayPrice)
+                    Text(credits.products.first(where: { $0.id == pack.id })?.displayPrice ?? pack.displayPrice)
                         .font(.system(size: 16, weight: .black))
                         .foregroundColor(isPopular ? gold : .white)
                 }

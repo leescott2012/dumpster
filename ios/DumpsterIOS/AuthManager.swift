@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import Security
 import AuthenticationServices
+import CryptoKit
 
 // MARK: - Auth Manager
 //
@@ -117,6 +118,39 @@ final class AuthManager: ObservableObject {
                                                 jwt: newSession.accessToken)
         CrashReporter.shared.setUser(id: newSession.userId)
         Analytics.track(.sessionStart)
+    }
+
+    // MARK: - Sign in with Apple (App Review 4.8: required alongside Google)
+
+    /// A fresh random value per attempt; Apple gets its hash, Supabase gets the original.
+    static func newNonce() -> String { UUID().uuidString + UUID().uuidString }
+    static func sha256(_ s: String) -> String {
+        SHA256.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    func signInWithApple(_ result: Result<ASAuthorization, Error>, nonce: String) async {
+        authError = nil
+        switch result {
+        case .failure(let error):
+            if (error as? ASAuthorizationError)?.code == .canceled { return }
+            authError = "Apple sign-in didn't finish. Try again."
+            CrashReporter.shared.capture(error, tags: ["action": "apple_sign_in"])
+        case .success(let authorization):
+            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                  let data = credential.identityToken,
+                  let token = String(data: data, encoding: .utf8) else {
+                authError = "Apple sign-in didn't return a token. Try again."
+                return
+            }
+            isSigningIn = true
+            defer { isSigningIn = false }
+            do {
+                await completeSignIn(try await SupabaseClient.shared.signInWithIdToken(provider: "apple", idToken: token, nonce: nonce))
+            } catch {
+                authError = error.localizedDescription
+                CrashReporter.shared.capture(error, tags: ["action": "apple_sign_in"])
+            }
+        }
     }
 
     // MARK: - Google Sign-In (OAuth via system browser sheet)

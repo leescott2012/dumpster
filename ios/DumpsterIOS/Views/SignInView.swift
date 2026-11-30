@@ -1,8 +1,9 @@
 import SwiftUI
+import AuthenticationServices
 
 // MARK: - Sign-In View
 //
-// Magic link (email OTP) sign-in — the ONLY auth method allowed per NATIVE_PORT.md §8.
+// Passwordless sign-in: email code, Apple, or Google (NATIVE_PORT.md §8).
 // Password-based auth is PROHIBITED.
 
 struct SignInView: View {
@@ -10,6 +11,7 @@ struct SignInView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var email = ""
     @State private var code = ""
+    @State private var appleNonce = ""
     @FocusState private var emailFocused: Bool
     @FocusState private var codeFocused: Bool
 
@@ -151,6 +153,20 @@ struct SignInView: View {
                             Rectangle().fill(Color.black.opacity(0.1)).frame(height: 1)
                         }
                         .padding(.vertical, 20)
+
+                        SignInWithAppleButton(.continue) { request in
+                            emailFocused = false
+                            appleNonce = AuthManager.newNonce()
+                            request.requestedScopes = [.email]
+                            request.nonce = AuthManager.sha256(appleNonce)
+                        } onCompletion: { result in
+                            Task { await auth.signInWithApple(result, nonce: appleNonce) }
+                        }
+                        .signInWithAppleButtonStyle(.black)
+                        .frame(height: 52)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .padding(.bottom, 10)
+                        .disabled(auth.isSigningIn)
 
                         Button(action: signInWithGoogle) {
                             HStack(spacing: 10) {

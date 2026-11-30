@@ -12,7 +12,7 @@ struct PaywallView: View {
     @ObservedObject private var referral = ReferralManager.shared
     @State private var friendCode = ""
     @State private var codeSaved = false
-    @State private var selectedPlan: SubscriptionManager.Plan = .all[0] // default to monthly, like web
+    @State private var selectedPlan: SubscriptionManager.Plan = .all[0] // monthly, like web
 
     private let gold = Color(red: 200/255, green: 169/255, blue: 110/255)
 

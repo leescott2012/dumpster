@@ -154,6 +154,8 @@ final class ScrubService {
             throw ScrubError(message: "Sign in to your Dumpster account to use Instagram scrub.")
         }
 
+        guard await AIConsent.ask() else { throw ScrubError(message: AIConsent.Declined().errorDescription ?? "AI is off.") }
+
         let url = baseURL.appendingPathComponent("api/scrub-instagram")
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -303,6 +305,7 @@ final class LabelService {
             batch.append(["id": photo.id, "url": dataUrl])
         }
         guard !batch.isEmpty else { return .ok([]) }
+        guard await AIConsent.ask() else { return .failed }
         var req = URLRequest(url: baseURL.appendingPathComponent("api/ai-label"))
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")

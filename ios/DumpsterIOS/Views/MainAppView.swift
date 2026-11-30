@@ -86,9 +86,11 @@ struct MainAppView: View {
             Spacer()
             if auth.isSignedIn {
                 creditsPill
-                iconButton("person.2") { SocialStore.shared.openFriends = true }
-                    .accessibilityLabel("Friends")
-                    .tourAnchor(.friends)
+                if Features.social {
+                    iconButton("person.2") { SocialStore.shared.openFriends = true }
+                        .accessibilityLabel("Friends")
+                        .tourAnchor(.friends)
+                }
                 NotificationBellButton()
             }
             iconButton("gearshape") {

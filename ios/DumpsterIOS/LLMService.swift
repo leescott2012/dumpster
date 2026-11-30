@@ -2,6 +2,60 @@ import Foundation
 import UIKit
 import Security
 
+// MARK: - AI permission
+
+/// App Review 5.1.2: ask before photos or text go to a third-party AI.
+/// Every outgoing AI request calls `require()` first. Same wording idea as web aiConsent.ts.
+@MainActor
+enum AIConsent {
+    private static let key = "dumpster_ai_consent"
+    private static var pending: Task<Bool, Never>?
+    private static var declinedAt: Date?
+    /// Own window, so no sheet closing underneath can swallow the question.
+    private static var window: UIWindow?
+
+    struct Declined: LocalizedError {
+        var errorDescription: String? { "AI is off until you allow it. Try again in a moment and tap Allow." }
+    }
+
+    static func require() async throws { if !(await ask()) { throw Declined() } }
+
+    static func ask() async -> Bool {
+        if UserDefaults.standard.bool(forKey: key) { return true }
+        // A batch of requests right after "Not now" must not ask again for each one.
+        if let d = declinedAt, Date().timeIntervalSince(d) < 30 { return false }
+        if let pending { return await pending.value }
+        let task = Task { @MainActor in await present() }
+        pending = task
+        let ok = await task.value
+        pending = nil
+        if ok { UserDefaults.standard.set(true, forKey: key) } else { declinedAt = Date() }
+        return ok
+    }
+
+    private static func present() async -> Bool {
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }) else { return false }
+        let host = UIWindow(windowScene: scene)
+        host.windowLevel = .alert + 1
+        host.rootViewController = UIViewController()
+        host.makeKeyAndVisible()
+        window = host
+        let allowed = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+            let alert = UIAlertController(
+                title: "Use AI features?",
+                message: "To use AI, Dumpster sends the photos and text involved to outside AI companies: Anthropic (Claude), with Google, OpenAI or OpenRouter as backups, or the provider whose key you add. Instagram scans also use Apify. Videos are never sent.",
+                preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Not now", style: .cancel) { _ in c.resume(returning: false) })
+            alert.addAction(UIAlertAction(title: "Allow", style: .default) { _ in c.resume(returning: true) })
+            host.rootViewController?.present(alert, animated: true)
+        }
+        host.isHidden = true
+        window = nil
+        return allowed
+    }
+}
+
 // MARK: - Unified Multi-Provider LLM Service
 
 /// Routes AI requests to whichever LLM provider has a valid API key configured.
@@ -490,6 +544,7 @@ final class LLMService: ObservableObject {
     // MARK: - OpenAI Compatible API
 
     private func callOpenAICompatible(endpoint: String, apiKey: String, model: String, request: LLMRequest) async throws -> String {
+        try await AIConsent.require()
         // Vision (OpenAI-compatible format): user content becomes an array of
         // text + image_url parts instead of a plain string.
         let userContent: Any
@@ -541,6 +596,7 @@ final class LLMService: ObservableObject {
     // MARK: - Claude (Anthropic) API
 
     private func callClaude(apiKey: String, model: String, request: LLMRequest) async throws -> String {
+        try await AIConsent.require()
         let userContent: Any
         if let b64 = request.imageBase64 {
             userContent = [
@@ -587,6 +643,7 @@ final class LLMService: ObservableObject {
     // MARK: - Gemini (Google) API
 
     private func callGemini(apiKey: String, model: String, request: LLMRequest) async throws -> String {
+        try await AIConsent.require()
         let endpoint = "\(LLMProvider.gemini.apiEndpoint)/models/\(model):generateContent?key=\(apiKey)"
         var parts: [[String: Any]] = [["text": "\(request.systemPrompt)\n\n\(request.userPrompt)"]]
         if let b64 = request.imageBase64 {
@@ -890,6 +947,7 @@ final class LLMService: ObservableObject {
 
         /// POST JSON to `api/<path>` with the user's JWT. Returns the 200 body.
         static func post(_ path: String, _ body: [String: Any], timeout: TimeInterval = 60) async throws -> Data {
+            try await AIConsent.require()
             guard let jwt = await AuthManager.shared.jwt else {
                 throw LLMError.providerUnavailable("Sign in to use AI")
             }

@@ -43,18 +43,10 @@ final class SubscriptionManager: ObservableObject {
                 badge: nil,
                 savings: nil
             ),
-            Plan(
-                id: "com.dumpster.pro.yearly",
-                title: "Yearly",
-                displayPrice: "$34.99",
-                perPeriod: "/year",
-                badge: "Save 51%",
-                savings: nil
-            ),
         ]
     }
 
-    nonisolated static let productIDs: Set<String> = ["com.dumpster.pro.monthly", "com.dumpster.pro.yearly"]
+    nonisolated static let productIDs: Set<String> = ["com.dumpster.pro.monthly"]
 
     // MARK: - Init
     private var updateListenerTask: Task<Void, Never>?

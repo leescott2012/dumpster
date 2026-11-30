@@ -196,6 +196,30 @@ final class SupabaseClient {
                                userId: userId, email: userEmail)
     }
 
+    /// Exchanges a native identity token (Sign in with Apple) for a Supabase session.
+    func signInWithIdToken(provider: String, idToken: String, nonce: String) async throws -> SupabaseSession {
+        guard let url = URL(string: "\(Self.url)/auth/v1/token?grant_type=id_token") else {
+            throw SupabaseError.decodeFailed("bad url")
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        anonHeaders.forEach { req.setValue($1, forHTTPHeaderField: $0) }
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["provider": provider, "id_token": idToken, "nonce": nonce])
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            let msg = String(data: data, encoding: .utf8) ?? "unknown"
+            throw SupabaseError.httpError((resp as? HTTPURLResponse)?.statusCode ?? 0, msg)
+        }
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let accessToken = json["access_token"] as? String,
+              let refreshToken = json["refresh_token"] as? String,
+              let user = json["user"] as? [String: Any],
+              let userId = user["id"] as? String
+        else { throw SupabaseError.decodeFailed("session parse failed") }
+        return SupabaseSession(accessToken: accessToken, refreshToken: refreshToken,
+                               userId: userId, email: user["email"] as? String ?? "")
+    }
+
     /// Refresh an expired access token using the refresh token.
     func refreshSession(refreshToken: String) async throws -> SupabaseSession {
         let urlStr = "\(Self.url)/auth/v1/token?grant_type=refresh_token"

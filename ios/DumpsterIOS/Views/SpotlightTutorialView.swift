@@ -78,7 +78,7 @@ struct SpotlightTutorialView: View {
         TourStep(target: .pool, title: "The Pool", body: "Your unused photos wait here. Videos and captions have pools too. Tap it.", swallow: false),
         // Not swallowed: the tap really opens the credits sheet (invite link), then the tour ends. Mirrors web #81.
         TourStep(target: .credits, title: "Invite a friend", body: "Tap your credits to share your invite link. Earn 10 credits for each friend who finishes setup, enough for a new AI dump.", swallow: false),
-    ]
+    ].filter { Features.social || $0.target != .friends }
 
     var body: some View {
         GeometryReader { geo in

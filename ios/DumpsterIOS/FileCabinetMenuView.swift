@@ -155,7 +155,7 @@ struct FileCabinetMenuView: View {
                     accountCard
                         .padding(.top, 8)
 
-                    ForEach(Array(CabinetTab.allCases.enumerated()), id: \.element.id) { index, tab in
+                    ForEach(Array(CabinetTab.allCases.filter { Features.social || $0 != .friends }.enumerated()), id: \.element.id) { index, tab in
                         if tab == .aiTools {
                             tabFolder(tab: tab, index: index).tourAnchor(.cabinetAI)
                         } else {

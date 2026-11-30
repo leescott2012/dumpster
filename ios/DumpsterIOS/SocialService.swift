@@ -158,8 +158,14 @@ final class SocialStore: ObservableObject {
         if let j = try? await call("GET", "notifications") {
             notifications = (j["notifications"] as? [[String: Any]] ?? []).compactMap(AppNotification.init(json:))
             unreadCount = (j["unreadCount"] as? Int) ?? notifications.filter { !$0.isRead }.count
+            if !Features.social {
+                // Keep tips, replies and rewards; drop anything about other people's messages.
+                let social: Set<String> = ["dm", "connection_request", "connection_accepted", "dump_comment", "comment_reply"]
+                notifications.removeAll { social.contains($0.type) }
+                unreadCount = notifications.filter { !$0.isRead }.count
+            }
         }
-        if let j = try? await call("GET", "dm") { applyConversations(j) }
+        if Features.social, let j = try? await call("GET", "dm") { applyConversations(j) }
     }
 
     private func applyConversations(_ j: [String: Any]) {

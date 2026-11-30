@@ -1,5 +1,12 @@
 import SwiftUI
 
+// MARK: - Feature switches
+
+/// Friends, messages and comments are off in iOS 1.0: App Review 1.2 wants a way to
+/// report people and content before user-to-user features ship. Web keeps them.
+/// ponytail: one constant; flip it once reporting exists.
+enum Features { static let social = false }
+
 // MARK: - Bell (header) + notifications panel. Mirrors web NotificationBell.
 
 struct NotificationBellButton: View {

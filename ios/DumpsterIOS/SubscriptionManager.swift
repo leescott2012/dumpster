@@ -4,7 +4,7 @@ import StoreKit
 // MARK: - Subscription Manager
 
 /// Manages DUMPSTER Pro auto-renewing subscription.
-/// While `isPro == true` the user gets unlimited AI actions and credit gates are bypassed.
+/// Pro grants a monthly credit pool (server-side) and unlocks Pro-only buttons.
 @MainActor
 final class SubscriptionManager: ObservableObject {
 
@@ -13,9 +13,9 @@ final class SubscriptionManager: ObservableObject {
 
     // MARK: - Published State
     #if DEBUG
-    /// DEBUG ONLY — force-unlock Pro for local testing (e.g. Apify scrub flow).
-    /// Set via launch argument or override below; ignored in release builds.
-    @Published private(set) var isPro: Bool = ProcessInfo.processInfo.arguments.contains("-debugForcePro") || true
+    /// DEBUG ONLY — pass the `-debugForcePro` launch argument to force-unlock Pro
+    /// for local testing; ignored in release builds.
+    @Published private(set) var isPro: Bool = ProcessInfo.processInfo.arguments.contains("-debugForcePro")
     #else
     @Published private(set) var isPro: Bool = false
     #endif
@@ -33,19 +33,12 @@ final class SubscriptionManager: ObservableObject {
         let badge: String?
         let savings: String?
 
+        // Matches web SUBSCRIPTION_PLANS and server/appleIAP.ts.
         static let all: [Plan] = [
-            Plan(
-                id: "com.dumpster.pro.weekly",
-                title: "Weekly",
-                displayPrice: "$2.99",
-                perPeriod: "/week",
-                badge: nil,
-                savings: nil
-            ),
             Plan(
                 id: "com.dumpster.pro.monthly",
                 title: "Monthly",
-                displayPrice: "$4.99",
+                displayPrice: "$5.99",
                 perPeriod: "/month",
                 badge: nil,
                 savings: nil
@@ -53,13 +46,15 @@ final class SubscriptionManager: ObservableObject {
             Plan(
                 id: "com.dumpster.pro.yearly",
                 title: "Yearly",
-                displayPrice: "$29.99",
+                displayPrice: "$34.99",
                 perPeriod: "/year",
-                badge: "BEST VALUE",
-                savings: "Save 47%"
+                badge: "Save 51%",
+                savings: nil
             ),
         ]
     }
+
+    nonisolated static let productIDs: Set<String> = ["com.dumpster.pro.monthly", "com.dumpster.pro.yearly"]
 
     // MARK: - Init
     private var updateListenerTask: Task<Void, Never>?
@@ -92,11 +87,8 @@ final class SubscriptionManager: ObservableObject {
     /// Walks current entitlements and updates `isPro`.
     func refreshEntitlement() async {
         #if DEBUG
-        // DEBUG: keep isPro = true so we can exercise Pro-gated flows
-        // (Apify scrub, etc.) without needing a StoreKit transaction.
-        await MainActor.run { isPro = true }
-        return
-        #else
+        if ProcessInfo.processInfo.arguments.contains("-debugForcePro") { isPro = true; return }
+        #endif
         var active = false
         var activeID: String?
         for await result in Transaction.currentEntitlements {
@@ -110,7 +102,6 @@ final class SubscriptionManager: ObservableObject {
         }
         isPro = active
         activeProductID = activeID
-        #endif
     }
 
     /// Listens for renewals/refunds while the app is running.
@@ -118,10 +109,8 @@ final class SubscriptionManager: ObservableObject {
         Task.detached { [weak self] in
             for await result in Transaction.updates {
                 guard let self else { return }
-                // Credit packs are finished by CreditManager only after the server confirms.
-                if case .verified(let tx) = result,
-                   !CreditManager.CreditPack.all.contains(where: { $0.id == tx.productID }) {
-                    await tx.finish()
+                // CreditManager reports each purchase to the server and finishes it there.
+                if case .verified = result {
                     await self.refreshEntitlement()
                 }
             }
@@ -145,7 +134,14 @@ final class SubscriptionManager: ObservableObject {
             case .success(let verification):
                 switch verification {
                 case .verified(let tx):
-                    await tx.finish()
+                    // The server grants the credits. Finish only once it confirms (200);
+                    // otherwise it stays unfinished and is re-reported later.
+                    if await CreditManager.shared.reportPurchaseToServer(jws: verification.jwsRepresentation) {
+                        await tx.finish()
+                        CreditManager.shared.refreshSoonAndLater()
+                    } else {
+                        purchaseError = "Your purchase is pending and will be credited automatically."
+                    }
                     await refreshEntitlement()
                 case .unverified:
                     purchaseError = "Purchase could not be verified. Please contact support."

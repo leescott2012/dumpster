@@ -42,7 +42,7 @@ final class CreditManager: ObservableObject {
     }
 
     // MARK: - Credit Costs (server is the source of truth — server/creditGate.ts COSTS)
-    // Only calls that hit the Dumpster server spend credits. On native that is
+    // Only calls that hit the Dumpstr server spend credits. On native that is
     // Scan (/api/ai-label) and IG Scrub. Suggest runs on-device; Captions and
     // the Valet use the user's own provider key — neither is charged.
     enum Cost {

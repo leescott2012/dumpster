@@ -285,7 +285,7 @@ struct OnboardingView: View {
     private var photosStep: some View {
         VStack(alignment: .leading, spacing: 0) {
             title("Add your photos")
-            sub("Dumpster needs a library to work with. Pick at least \(onboardingMinPhotos) photos — the more you add, the better it gets at grouping and captioning them.")
+            sub("Dumpstr needs a library to work with. Pick at least \(onboardingMinPhotos) photos — the more you add, the better it gets at grouping and captioning them.")
 
             VStack(spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
@@ -331,7 +331,7 @@ struct OnboardingView: View {
         let trimmedTaste = taste.trimmingCharacters(in: .whitespacesAndNewlines)
         return VStack(alignment: .leading, spacing: 0) {
             title("Your style")
-            sub("This teaches Dumpster how to caption and group your photos the way you'd want. Pull it from an Instagram account, or just describe it yourself.")
+            sub("This teaches Dumpstr how to caption and group your photos the way you'd want. Pull it from an Instagram account, or just describe it yourself.")
 
             Text("YOUR INSTAGRAM").font(.system(size: 11)).tracking(0.4).foregroundColor(Color(white: 0.47)).padding(.bottom, 8)
             HStack(spacing: 8) {
@@ -400,7 +400,7 @@ struct OnboardingView: View {
     private var finishStep: some View {
         VStack(alignment: .leading, spacing: 0) {
             title("Make your first dump")
-            sub("A dump is a set of photos you post together. Let Dumpster group your \(poolCount) photos for you, or start an empty one and pick them yourself.")
+            sub("A dump is a set of photos you post together. Let Dumpstr group your \(poolCount) photos for you, or start an empty one and pick them yourself.")
 
             Button { finish(true) } label: {
                 HStack(spacing: 8) {

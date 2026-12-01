@@ -196,7 +196,7 @@ struct SignInView: View {
             Spacer()
 
             VStack(spacing: 2) {
-                Text("By continuing you agree to Dumpster's")
+                Text("By continuing you agree to Dumpstr's")
                     .foregroundColor(.black.opacity(0.4))
                 HStack(spacing: 4) {
                     Link("Terms of Service", destination: URL(string: "https://dumpster-web-manus.vercel.app/terms")!)

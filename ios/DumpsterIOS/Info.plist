@@ -10,6 +10,8 @@
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>CFBundleDisplayName</key>
+	<string>Dumpstr</string>
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key>
@@ -39,7 +41,7 @@
 		<string>instagram-stories</string>
 	</array>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>DUMPSTER saves analyzed photos to build your dumps.</string>
+	<string>DUMPSTR saves analyzed photos to build your dumps.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

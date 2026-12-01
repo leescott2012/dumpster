@@ -3,7 +3,7 @@ import StoreKit
 
 // MARK: - Paywall Sheet
 
-/// Hybrid paywall: DUMPSTER Pro subscription on top, one-time credit packs below.
+/// Hybrid paywall: DUMPSTR Pro subscription on top, one-time credit packs below.
 struct PaywallView: View {
     @ObservedObject private var credits = CreditManager.shared
     @ObservedObject private var sub     = SubscriptionManager.shared
@@ -38,7 +38,7 @@ struct PaywallView: View {
 
                     // ── Subscription Plans ──
                     if !sub.isPro {
-                        sectionLabel("DUMPSTER PRO", subtitle: "300 AI credits every month")
+                        sectionLabel("DUMPSTR PRO", subtitle: "300 AI credits every month")
                             .padding(.bottom, 12)
                         VStack(spacing: 10) {
                             ForEach(SubscriptionManager.Plan.all) { plan in
@@ -122,7 +122,7 @@ struct PaywallView: View {
                     .font(.system(size: 12, design: .monospaced)).foregroundColor(.white.opacity(0.9))
                     .frame(maxWidth: .infinity, alignment: .leading).padding(10)
                     .background(Color.white.opacity(0.06)).clipShape(RoundedRectangle(cornerRadius: 8))
-                ShareLink(item: link, message: Text("Join me on Dumpster \u{2014} use my invite code \(code)")) {
+                ShareLink(item: link, message: Text("Join me on Dumpstr \u{2014} use my invite code \(code)")) {
                     Text("Share invite link")
                         .font(.system(size: 13, weight: .heavy)).foregroundColor(.black)
                         .frame(maxWidth: .infinity).padding(.vertical, 11)

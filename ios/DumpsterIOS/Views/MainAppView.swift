@@ -5,7 +5,7 @@ import SwiftData
 ///
 /// Layout (vertical scroll):
 ///   ┌────────────────────────────────────────┐
-///   │  HEADER: undo/redo · DUMPSTER · settings│
+///   │  HEADER: undo/redo · DUMPSTR · settings│
 ///   │  DUMPS LIST  (LazyVStack of DumpCardView)│
 ///   │  + NEW DUMP button                     │
 ///   │  POOL TAB SWITCHER  [ Photos | Captions ]│

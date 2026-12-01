@@ -125,7 +125,7 @@ struct SpotlightTutorialView: View {
         ZStack {
             Color.black.opacity(0.88).ignoresSafeArea()
             VStack(spacing: 16) {
-                Text("Welcome to Dumpster")
+                Text("Welcome to Dumpstr")
                     .font(.system(size: 24, weight: .heavy)).foregroundColor(.white)
                 Text("A 1-minute tour. Tap the glowing spots to learn by doing.")
                     .font(.system(size: 14)).foregroundColor(.white.opacity(0.7))

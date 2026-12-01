@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Dumpster iOS — one-shot terminal build + install + launch
+# Dumpstr iOS — one-shot terminal build + install + launch
 # Usage:  ./run.sh           (uses default sim: iPhone 17 Pro)
 #         ./run.sh "iPhone 16"   (any device name from `xcrun simctl list devices`)
 

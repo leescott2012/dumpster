@@ -52,6 +52,10 @@ struct SignInView: View {
                             .font(.subheadline)
                             .foregroundColor(.black.opacity(0.55))
                             .multilineTextAlignment(.center)
+                        Text("Can't find it? Check your spam or junk folder.")
+                            .font(.footnote)
+                            .foregroundColor(.black.opacity(0.55))
+                            .multilineTextAlignment(.center)
 
                         TextField("123456", text: $code)
                             .keyboardType(.numberPad)

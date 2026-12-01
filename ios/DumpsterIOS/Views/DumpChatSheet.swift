@@ -464,26 +464,19 @@ struct DumpChatSheet: View {
     }
 
     private func executeActions(_ actions: [LLMService.ChatAction]) {
+        let edits = actions.compactMap { action -> AILogic.Edit? in
+            switch action.type {
+            case "reorder": return action.photoIds.map { .reorder($0) }
+            case "swap_in": return action.photoId.map { .swapIn($0, at: action.position) }
+            case "swap_out": return action.index.map { .swapOut($0) }
+            default: return nil
+            }
+        }
+        if !edits.isEmpty {
+            dump.photoIDs = AILogic.apply(edits, to: dump.photoIDs, pool: Set(poolPhotos.map(\.id)))
+        }
         for action in actions {
             switch action.type {
-            case "reorder":
-                if let ids = action.photoIds {
-                    let validIds = ids.filter { id in dumpPhotos.contains { $0.id == id } }
-                    if !validIds.isEmpty {
-                        dump.photoIDs = validIds
-                    }
-                }
-            case "swap_in":
-                if let photoId = action.photoId,
-                   poolPhotos.contains(where: { $0.id == photoId }),
-                   dump.photoIDs.count < 20 {
-                    let pos = min(action.position ?? dump.photoIDs.count, dump.photoIDs.count)
-                    dump.photoIDs.insert(photoId, at: pos)
-                }
-            case "swap_out":
-                if let idx = action.index, idx >= 0, idx < dump.photoIDs.count {
-                    dump.photoIDs.remove(at: idx)
-                }
             case "update_vibe":
                 if let vibe = action.vibe {
                     dump.vibeBadge = vibe

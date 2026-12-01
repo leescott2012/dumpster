@@ -172,8 +172,8 @@ final class LLMService: ObservableObject {
         let userPrompt: String
         let temperature: Double
         let maxTokens: Int
-        /// Base64 JPEG + media type — set for vision requests (photo classification).
-        var imageBase64: String? = nil
+        /// Base64 JPEGs + media type — set for vision requests (classification, captions).
+        var imagesBase64: [String] = []
         var imageMediaType: String = "image/jpeg"
     }
 
@@ -440,7 +440,7 @@ final class LLMService: ObservableObject {
             userPrompt: "Classify this photo.",
             temperature: 0.3,
             maxTokens: 150,
-            imageBase64: jpeg.base64EncodedString(),
+            imagesBase64: [jpeg.base64EncodedString()],
             imageMediaType: "image/jpeg"
         )
         // Scanning/classification always uses Sonnet when Claude is the active
@@ -502,11 +502,11 @@ final class LLMService: ObservableObject {
     // MARK: - Generate Caption by title + category
 
     func generateCaption(for dumpTitle: String, category: String, tasteBlock: String = "", labels: [String] = [],
-                         tone: CaptionTone? = nil, about: String = "") async throws -> CaptionResult {
+                         tone: CaptionTone? = nil, about: String = "", photos: [SuggestPhoto] = []) async throws -> CaptionResult {
         // No own key: use Dumpster's server AI (signed-in users, credit-charged by the server).
         if !hasAnyAPIKey {
             guard await ServerAI.isAvailable else { return LLMService.fallbackCaptions(for: category, title: dumpTitle) }
-            return try await serverCaption(title: dumpTitle, category: category, tasteBlock: tasteBlock, labels: labels, tone: tone, about: about)
+            return try await serverCaption(title: dumpTitle, category: category, tasteBlock: tasteBlock, labels: labels, tone: tone, about: about, photos: photos)
         }
 
         let context = userContextBlock(tasteBlock: tasteBlock)
@@ -520,7 +520,12 @@ final class LLMService: ObservableObject {
         let aboutText = about.trimmingCharacters(in: .whitespacesAndNewlines)
         if !aboutText.isEmpty { user += "\nUser instructions (follow these carefully):\n\(aboutText)" }
 
-        let request = LLMRequest(systemPrompt: system, userPrompt: user, temperature: 0.8, maxTokens: 500)
+        // ponytail: Manus and Perplexity stay text-only (image support unconfirmed).
+        let seesPhotos = preferredProvider().map { [.claude, .openai, .gemini].contains($0) } ?? false
+        let images = seesPhotos ? photos.compactMap { $0.dataURL.components(separatedBy: ",").last } : []
+        if !images.isEmpty { user += "\nThe photos are attached. Let what you see guide the captions." }
+
+        let request = LLMRequest(systemPrompt: system, userPrompt: user, temperature: 0.8, maxTokens: 500, imagesBase64: images)
         let response = try await generate(request: request)
         return parseCaptionResponse(response, dumpTitle: dumpTitle)
     }
@@ -548,11 +553,11 @@ final class LLMService: ObservableObject {
         // Vision (OpenAI-compatible format): user content becomes an array of
         // text + image_url parts instead of a plain string.
         let userContent: Any
-        if let b64 = request.imageBase64 {
-            userContent = [
-                ["type": "text", "text": request.userPrompt],
-                ["type": "image_url", "image_url": ["url": "data:\(request.imageMediaType);base64,\(b64)"]],
-            ]
+        if !request.imagesBase64.isEmpty {
+            let text: [String: Any] = ["type": "text", "text": request.userPrompt]
+            userContent = [text] + request.imagesBase64.map { b64 -> [String: Any] in
+                ["type": "image_url", "image_url": ["url": "data:\(request.imageMediaType);base64,\(b64)"]]
+            }
         } else {
             userContent = request.userPrompt
         }
@@ -598,11 +603,11 @@ final class LLMService: ObservableObject {
     private func callClaude(apiKey: String, model: String, request: LLMRequest) async throws -> String {
         try await AIConsent.require()
         let userContent: Any
-        if let b64 = request.imageBase64 {
-            userContent = [
-                ["type": "image", "source": ["type": "base64", "media_type": request.imageMediaType, "data": b64]],
-                ["type": "text", "text": request.userPrompt],
-            ]
+        if !request.imagesBase64.isEmpty {
+            let text: [String: Any] = ["type": "text", "text": request.userPrompt]
+            userContent = request.imagesBase64.map { b64 -> [String: Any] in
+                ["type": "image", "source": ["type": "base64", "media_type": request.imageMediaType, "data": b64]]
+            } + [text]
         } else {
             userContent = request.userPrompt
         }
@@ -646,7 +651,7 @@ final class LLMService: ObservableObject {
         try await AIConsent.require()
         let endpoint = "\(LLMProvider.gemini.apiEndpoint)/models/\(model):generateContent?key=\(apiKey)"
         var parts: [[String: Any]] = [["text": "\(request.systemPrompt)\n\n\(request.userPrompt)"]]
-        if let b64 = request.imageBase64 {
+        for b64 in request.imagesBase64 {
             parts.append(["inline_data": ["mime_type": request.imageMediaType, "data": b64]])
         }
         let body: [String: Any] = [
@@ -948,6 +953,7 @@ final class LLMService: ObservableObject {
         /// POST JSON to `api/<path>` with the user's JWT. Returns the 200 body.
         static func post(_ path: String, _ body: [String: Any], timeout: TimeInterval = 60) async throws -> Data {
             try await AIConsent.require()
+            await AuthManager.shared.refreshIfStale()
             guard let jwt = await AuthManager.shared.jwt else {
                 throw LLMError.providerUnavailable("Sign in to use AI")
             }
@@ -980,10 +986,11 @@ final class LLMService: ObservableObject {
     }
 
     private func serverCaption(title: String, category: String, tasteBlock: String, labels: [String],
-                               tone: CaptionTone?, about: String) async throws -> CaptionResult {
+                               tone: CaptionTone?, about: String, photos: [SuggestPhoto]) async throws -> CaptionResult {
         await MainActor.run { isGenerating = true; lastError = nil }
         defer { Task { @MainActor in isGenerating = false } }
         var body: [String: Any] = ["dumpTitle": title, "category": category]
+        if !photos.isEmpty { body["photos"] = photos.map(\.json) }
         let aboutText = about.trimmingCharacters(in: .whitespacesAndNewlines)
         if let tone {
             // Same fields the web sends: tone + tasteBlock (profile, style, rules, taste) + userPrompt (about text).
@@ -1028,9 +1035,20 @@ final class LLMService: ObservableObject {
     /// /api/ai-suggest — Claude Vision picks the best carousel from pool photos (the server charges
     /// for it). Photos carry downscaled JPEG data URLs. Returns clusters as photo-id lists.
     struct SuggestPhoto {
-        let id: String; let dataURL: String; let category: String; let alt: String
+        let id: String; var dataURL: String; let category: String; let alt: String
         var takenAt: Date? = nil   // wall-clock as UTC, which is how the server prints it
         var camera: String? = nil
+
+        init(id: String, dataURL: String, photo p: DumpPhoto?) {
+            self.id = id
+            self.dataURL = dataURL
+            category = p?.category ?? "LIFESTYLE"
+            alt = ((p?.labels ?? []).prefix(3) + [p?.placeName].compactMap { $0.map { "at \($0)" } }).joined(separator: ", ")
+            takenAt = p?.takenAt
+            camera = p?.camera
+        }
+
+        var json: [String: Any] { ["id": id, "url": dataURL, "category": category, "alt": alt, "meta": meta] }
 
         /// Date and camera for the server's photo line. GPS coordinates are never sent.
         var meta: [String: Any] {
@@ -1040,11 +1058,28 @@ final class LLMService: ObservableObject {
             return m
         }
     }
+
+    /// The dump's first 12 still photos (the server's cap) for a caption request.
+    /// 768px keeps all 12 well under the server's 4.5 MB limit. Videos never leave the device.
+    @MainActor
+    static func captionPhotos(_ photos: [DumpPhoto]) async -> [SuggestPhoto] {
+        let stills = photos.filter { !VideoStore.isVideoPath($0.localPath) }.prefix(12)
+            .map { (path: $0.localPath, info: SuggestPhoto(id: $0.id, dataURL: "", photo: $0)) }
+        return await Task.detached {
+            stills.compactMap { still -> SuggestPhoto? in
+                guard let url = LabelService.jpegDataURL(relativePath: still.path, maxDim: 768, quality: 0.6) else { return nil }
+                var out = still.info
+                out.dataURL = url
+                return out
+            }
+        }.value
+    }
+
     struct SuggestCluster { let name: String; let subtitle: String; let photoIds: [String] }
 
     func serverSuggest(photos: [SuggestPhoto], targetCount: Int?, tasteBlock: String, variation: Int = 0, avoidIds: [String] = []) async throws -> [SuggestCluster] {
         var body: [String: Any] = [
-            "photos": photos.prefix(20).map { ["id": $0.id, "url": $0.dataURL, "category": $0.category, "alt": $0.alt, "meta": $0.meta] },
+            "photos": photos.prefix(20).map(\.json),
             "variation": variation,
             "avoidIds": avoidIds,
             "tasteBlock": userContextBlock(tasteBlock: tasteBlock),

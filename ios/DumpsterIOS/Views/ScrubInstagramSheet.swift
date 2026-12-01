@@ -29,6 +29,8 @@ struct ScrubInstagramSheet: View {
     @State private var styleSaved = false
     @State private var undoProfile: String? = nil
     @State private var confirmOtherAccount = false
+    // Beta: scanning is limited to your own account (self-attested); other people's profiles are an Instagram-terms risk.
+    @State private var isOwnAccount = false
     @State private var profileFull = false
 
     private let gold = Color(red: 200/255, green: 169/255, blue: 110/255)
@@ -85,7 +87,7 @@ struct ScrubInstagramSheet: View {
                 .font(.system(size: 11, weight: .black))
                 .tracking(3)
                 .foregroundColor(gold)
-            Text("Distill an account's aesthetic into your AI Style Profile")
+            Text("Distill your own account's aesthetic into your AI Style Profile")
                 .font(.system(size: 13))
                 .foregroundColor(.white.opacity(0.5))
                 .multilineTextAlignment(.center)
@@ -116,6 +118,14 @@ struct ScrubInstagramSheet: View {
             .padding(.horizontal, 24)
 
             postsCountStepper
+
+            Toggle(isOn: $isOwnAccount) {
+                Text("This is my own Instagram account. I won't scan other people's accounts.")
+                    .font(.system(size: 12))
+                    .foregroundColor(.white.opacity(0.6))
+            }
+            .tint(gold)
+            .padding(.horizontal, 24)
 
             if let errorText {
                 Text(errorText)
@@ -163,7 +173,7 @@ struct ScrubInstagramSheet: View {
 
     private var canStart: Bool {
         let trimmed = profileURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.contains("instagram.com") && trimmed.count > 20 && ScrubService.shared.canScrub()
+        return isOwnAccount && trimmed.contains("instagram.com") && trimmed.count > 20 && ScrubService.shared.canScrub()
     }
 
     private var postsCountStepper: some View {

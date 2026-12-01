@@ -19,7 +19,7 @@ final class DumpPhoto {
     // MARK: - EXIF / Photo metadata (NATIVE_PORT.md §5)
     // Extract via PHAsset / ImageIO BEFORE any downsample — downsampling strips EXIF.
     // Persisted so subsequent sessions still have it without re-reading from the asset.
-    var takenAt: Date?           // EXIF DateTimeOriginal
+    var takenAt: Date?           // EXIF DateTimeOriginal: camera wall-clock time stored as UTC (read it via localTakenAt)
     var lat: Double?             // GPS latitude
     var lng: Double?             // GPS longitude
     var camera: String?          // e.g. "iPhone 14 Pro"
@@ -36,6 +36,13 @@ final class DumpPhoto {
     /// On-device reverse-geocoded place TEXT (e.g. "Nikki Beach, Miami"). Derived locally
     /// from lat/lng by PlaceNamer; coordinates themselves are never sent anywhere.
     var placeName: String?
+
+    /// `takenAt` as the same clock time in the device's zone — use for display and filters.
+    var localTakenAt: Date? { takenAt.map { Self.wallClockToLocal($0) } }
+
+    static func wallClockToLocal(_ wall: Date, zone: TimeZone = .current) -> Date {
+        wall.addingTimeInterval(-Double(zone.secondsFromGMT(for: wall)))
+    }
 
     /// Computed: full URL to the image file inside the app sandbox.
     var imageURL: URL {

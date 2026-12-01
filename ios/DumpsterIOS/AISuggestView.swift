@@ -151,7 +151,8 @@ struct AISuggestView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 24)
+                .padding(.leading, 24)
+                .padding(.trailing, 72)   // room for the close button
                 .padding(.top, 60)
                 .padding(.bottom, 20)
 
@@ -221,7 +222,17 @@ struct AISuggestView: View {
 
     // MARK: - Picker Phase
 
+    /// Scrolls when Advanced is open; stays centred when everything fits.
     private var pickerPhase: some View {
+        GeometryReader { geo in
+            ScrollView {
+                pickerContent.frame(maxWidth: .infinity, minHeight: geo.size.height)
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
+    }
+
+    private var pickerContent: some View {
         VStack(spacing: 32) {
             Spacer()
 
@@ -527,6 +538,7 @@ struct AISuggestView: View {
                     // outing. Undated photos (no EXIF) sort after dated ones,
                     // keeping their relative order.
                     self.clusters = result.map { cluster in
+                        if cluster.fromAI { return cluster }
                         let sortedPhotos = cluster.photos.sorted { a, b in
                             let aDate = safeMap[a.filename].flatMap { id in self.allPhotos.first { $0.id == id }?.takenAt }
                             let bDate = safeMap[b.filename].flatMap { id in self.allPhotos.first { $0.id == id }?.takenAt }
@@ -553,10 +565,6 @@ struct AISuggestView: View {
         }
     }
 
-    /// Server suggest costs this many credits (server/creditGate.ts ai_suggest). Display/gating only;
-    /// the server does the actual charge.
-    private static let serverSuggestCost = 8
-
     @MainActor
     private func refundRejected() async {
         guard let t = refundToken else { return }
@@ -566,7 +574,7 @@ struct AISuggestView: View {
 
     @MainActor
     private func serverClusters(loaded: [(UIImage, URL)], map: [String: String]) async -> [PhotoCluster]? {
-        guard LLMService.ServerAI.isAvailable, CreditManager.shared.balance >= Self.serverSuggestCost else { return nil }
+        guard LLMService.ServerAI.isAvailable, CreditManager.shared.balance >= CreditManager.Cost.aiSuggest else { return nil }
         await refundRejected()   // regenerating = rejecting the previous dump
         let byId = Dictionary(allPhotos.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var analyzed: [String: AnalyzedPhoto] = [:]
@@ -580,10 +588,14 @@ struct AISuggestView: View {
                                          category: p?.category ?? "LIFESTYLE", clusterKey: p?.category ?? "LIFESTYLE",
                                          faceCount: 0, labels: p?.labels ?? [])
             sample.append(.init(id: id, dataURL: "data:image/jpeg;base64," + jpeg.base64EncodedString(),
-                                category: p?.category ?? "LIFESTYLE", alt: (p?.labels ?? []).prefix(3).joined(separator: ", ")))
+                                category: p?.category ?? "LIFESTYLE",
+                                alt: ((p?.labels ?? []).prefix(3) + [p?.placeName].compactMap { $0.map { "at \($0)" } }).joined(separator: ", "),
+                                takenAt: p?.takenAt, camera: p?.camera))
         }
         guard sample.count >= 2 else { return nil }
+        let note = filters.vibeNote.trimmingCharacters(in: .whitespacesAndNewlines)
         let taste = AITasteExample.promptBlock(from: []) + AITasteExample.captionVoiceBlock()
+            + (note.isEmpty ? "" : "\nFor this dump the user asks: \(note)\n")
         do {
             let found = try await llmService.serverSuggest(photos: sample, targetCount: isAutoCount ? nil : maxPhotosPerDump, tasteBlock: taste,
                                                    variation: suggestVariation, avoidIds: Array(seenPhotoIds))
@@ -594,7 +606,7 @@ struct AISuggestView: View {
             guard photos.count >= 2 else { return nil }
             seenPhotoIds.formUnion(c.photoIds)
             let cat = Dictionary(grouping: photos, by: { $0.category }).max { $0.value.count < $1.value.count }?.key ?? "LIFESTYLE"
-            return [PhotoCluster(title: c.name, category: cat, photos: photos)]
+            return [PhotoCluster(title: c.name, category: cat, photos: photos, fromAI: true)]
         } catch {
             _ = FriendlyError.message(for: error, tags: ["op": "server_suggest"])
             return nil
@@ -651,14 +663,15 @@ struct AISuggestView: View {
 
             // 2. APPLY THE FORMULA — arrange photos into HOOK → CONTRAST → ... → CLOSER.
             //    arrangePhotos picks the best photo for each slot based on category scores.
-            let arranged = FormulaEngine.arrangePhotos(resolvedPhotos)
+            // The AI already ordered its picks; the formula only arranges on-device results.
+            let arranged = cluster.fromAI ? resolvedPhotos : FormulaEngine.arrangePhotos(resolvedPhotos)
             let photoIDs = arranged.map { $0.id }
 
             // 3. Vibe check on the real arranged photos (not stubs).
             let vibe = FormulaEngine.checkColorTemp(arranged) ? nil : "mismatch"
 
             // 4. Use the formula's title generator — multi-category combos beat single-cat fallbacks.
-            let formulaTitle = FormulaEngine.generateDumpTitle(for: arranged)
+            let formulaTitle = cluster.fromAI && !cluster.title.isEmpty ? cluster.title : FormulaEngine.generateDumpTitle(for: arranged)
 
             let dump = PhotoDump(
                 num: nextNum,

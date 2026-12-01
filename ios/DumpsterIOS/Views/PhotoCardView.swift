@@ -183,14 +183,14 @@ struct PhotoCardView: View {
                 // Possible-duplicate badge — amber, mirrors web's "Dupe?" chip.
                 if isDuplicate && !isSelected {
                     Text("DUPE?")
+                        .fixedSize()   // narrow cells wrapped it one letter per line
                         .font(.system(size: 8, weight: .heavy))
-                        .tracking(0.6)
                         .foregroundColor(Color(red: 0.10, green: 0.07, blue: 0))
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, 4)
                         .padding(.vertical, 2)
                         .background(Color(red: 0.96, green: 0.62, blue: 0.04).opacity(0.92))
                         .clipShape(RoundedRectangle(cornerRadius: 4))
-                        .padding(7)
+                        .padding(.top, 9)   // slim sides: the dots button must stay inside the cell
                 }
                 // "..." dots button — pool and dump both (was dump-only, blocking
                 // pool-context access to Delete Photo / Not a duplicate)

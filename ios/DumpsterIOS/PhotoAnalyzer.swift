@@ -18,6 +18,7 @@ struct PhotoCluster {
     let title: String
     let category: String
     let photos: [AnalyzedPhoto]
+    var fromAI = false   // server picked photos, order and title — keep them
 
     /// Aggregate all unique labels across photos in this cluster.
     var allLabels: [String] {

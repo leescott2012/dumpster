@@ -46,14 +46,12 @@ final class CreditManager: ObservableObject {
     // Scan (/api/ai-label) and IG Scrub. Suggest runs on-device; Captions and
     // the Valet use the user's own provider key — neither is charged.
     enum Cost {
-        static let scanRequest = 12   // per /api/ai-label request (server cap 12 photos each)
+        static let scanPerPhoto = 1   // /api/ai-label (shared/aiLabelCost.ts on the server)
         static let igScrub = 5
         static let aiCaption = 3      // /api/ai-caption (server path only; own-key captions are free)
         static let aiChat = 1         // Valet message; Recycle's AI pick rides the same /api/ai-chat
-        static let scanBatchPhotos = 12
-        static func scan(photoCount: Int) -> Int {
-            photoCount <= 0 ? 0 : ((photoCount + scanBatchPhotos - 1) / scanBatchPhotos) * scanRequest
-        }
+        static let aiSuggest = 12     // Auto Gen (/api/ai-suggest)
+        static func scan(photoCount: Int) -> Int { max(0, photoCount) * scanPerPhoto }
     }
 
     // MARK: - Init

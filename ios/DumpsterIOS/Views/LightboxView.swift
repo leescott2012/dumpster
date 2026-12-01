@@ -143,7 +143,7 @@ struct PhotoInfoPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Date / filename header
-            if let takenAt = photo.takenAt {
+            if let takenAt = photo.localTakenAt {
                 Text(Self.formatDate(takenAt))
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(.white)

@@ -3,7 +3,7 @@ import StoreKit
 
 // MARK: - Subscription Manager
 
-/// Manages DUMPSTER Pro auto-renewing subscription.
+/// Manages DUMPSTR Pro auto-renewing subscription.
 /// Pro grants a monthly credit pool (server-side) and unlocks Pro-only buttons.
 @MainActor
 final class SubscriptionManager: ObservableObject {

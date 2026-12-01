@@ -59,12 +59,12 @@
       "id": "21500001",
       "localizations": [
         {
-          "description": "DUMPSTER Pro",
-          "displayName": "DUMPSTER Pro",
+          "description": "DUMPSTR Pro",
+          "displayName": "DUMPSTR Pro",
           "locale": "en_US"
         }
       ],
-      "name": "DUMPSTER Pro",
+      "name": "DUMPSTR Pro",
       "subscriptions": [
         {
           "adHocOffers": [],

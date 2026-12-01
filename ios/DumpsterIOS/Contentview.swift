@@ -14,7 +14,7 @@ final class AppState: ObservableObject {
     @Published var fileCabinetInitialTab: Int? = nil
 
     // ── Dynamic Island ──
-    @Published var statusText: String = "DUMPSTER"
+    @Published var statusText: String = "DUMPSTR"
     @Published var dumpCount: Int = 0
     @Published var isAnalyzing = false
 
@@ -86,7 +86,7 @@ final class AppState: ObservableObject {
         let captured = text
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(duration))
-            if self.statusText == captured { self.statusText = "DUMPSTER" }
+            if self.statusText == captured { self.statusText = "DUMPSTR" }
         }
     }
 }
@@ -283,7 +283,7 @@ extension Color {
 
 // MARK: - Slidable Segmented Control
 
-/// A custom slidable segmented control for the Dumpster app.
+/// A custom slidable segmented control for the Dumpstr app.
 /// Supports real-time finger tracking and snapping on release.
 struct SlidableSegmentedControl: View {
     @Binding var selectedOption: String

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Confetti burst — fires every time `trigger` increments. Lee's pick from the
-/// Motion Library ("pull confetti from Magic UI"), wired to Dumpster's actual
+/// Motion Library ("pull confetti from Magic UI"), wired to Dumpstr's actual
 /// celebration moment: a completed dump export/share, not decoration.
 struct ConfettiView: View {
     let trigger: Int

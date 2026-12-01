@@ -63,7 +63,7 @@ struct FileCabinetMenuView: View {
             case .appearance:  return "Accent color"
             case .aiKeys:      return "Add & verify your own keys"
             case .socialMedia: return "Connect & export"
-            case .aboutHelp:   return "Dumpster · Version 1.0"
+            case .aboutHelp:   return "Dumpstr · Version 1.0"
             }
         }
 
@@ -175,7 +175,7 @@ struct FileCabinetMenuView: View {
                 Image(systemName: "archivebox")
                     .font(.system(size: 10))
                     .foregroundColor(gold.opacity(0.3))
-                Text("DUMPSTER")
+                Text("DUMPSTR")
                     .font(.system(size: 9, weight: .bold))
                     .tracking(3)
                     .foregroundColor(gold.opacity(0.3))
@@ -1112,7 +1112,7 @@ struct AISettingsTabView: View {
                     .font(.system(size: 16, weight: .bold))
                     .foregroundColor(primaryText)
 
-                Text("Subscribe to DUMPSTER Pro to plug in your own OpenAI, Claude, Gemini, Manus, or Perplexity keys for unlimited captions and full control.")
+                Text("Subscribe to DUMPSTR Pro to plug in your own OpenAI, Claude, Gemini, Manus, or Perplexity keys for unlimited captions and full control.")
                     .font(.system(size: 12))
                     .foregroundColor(secondaryText)
                     .multilineTextAlignment(.center)
@@ -2046,7 +2046,7 @@ struct AppearanceTabView: View {
                                 HStack(spacing: 8) {
                                     Image(systemName: "checkmark")
                                         .font(.system(size: 11, weight: .black))
-                                    Text("DUMPSTER")
+                                    Text("DUMPSTR")
                                         .font(.system(size: 11, weight: .bold))
                                         .tracking(2)
                                 }
@@ -2172,7 +2172,7 @@ struct AboutHelpTabView: View {
 
             // Same rows, same order as web's About panel.
             VStack(spacing: 0) {
-                infoRow("App", value: "Dumpster")
+                infoRow("App", value: "Dumpstr")
                 Divider().background(cardBorder)
                 infoRow("Version", value: "1.0.0")
                 Divider().background(cardBorder)

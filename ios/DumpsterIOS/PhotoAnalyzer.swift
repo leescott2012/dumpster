@@ -33,7 +33,7 @@ struct PhotoCluster {
 
 class PhotoAnalyzer {
 
-    // Map Vision labels → DUMPSTER categories (expanded for better matching)
+    // Map Vision labels → DUMPSTR categories (expanded for better matching)
     private static let categoryMap: [(keywords: [String], category: String, clusterKey: String)] = [
         (["car", "vehicle", "automobile", "truck", "motorcycle", "sports car", "racing",
           "lambo", "ferrari", "porsche", "rim", "wheel", "engine", "steering wheel",

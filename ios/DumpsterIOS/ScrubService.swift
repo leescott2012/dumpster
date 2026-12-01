@@ -151,7 +151,7 @@ final class ScrubService {
 
         // The production endpoint sits behind the credit gate — needs a signed-in session.
         guard let jwt = await AuthManager.shared.jwt else {
-            throw ScrubError(message: "Sign in to your Dumpster account to use Instagram scrub.")
+            throw ScrubError(message: "Sign in to your Dumpstr account to use Instagram scrub.")
         }
 
         guard await AIConsent.ask() else { throw ScrubError(message: AIConsent.Declined().errorDescription ?? "AI is off.") }
@@ -172,7 +172,7 @@ final class ScrubService {
             (data, response) = try await URLSession.shared.data(for: req)
         } catch {
             await CreditManager.shared.noteAIResponse(nil)   // may have been charged; re-read
-            throw ScrubError(message: "Can't reach Dumpster right now. Check your connection and try again.")
+            throw ScrubError(message: "Can't reach Dumpstr right now. Check your connection and try again.")
         }
 
         guard let http = response as? HTTPURLResponse else {
@@ -237,7 +237,7 @@ final class ScrubService {
 
     private static func fallbackMessage(_ status: Int) -> String {
         switch status {
-        case 401: return "Sign in to your Dumpster account, then try again."
+        case 401: return "Sign in to your Dumpstr account, then try again."
         case 429: return "Too many tries. Wait a few minutes and try again."
         case 502, 504: return "Instagram took too long to answer. Try again in a minute."
         default: return "Couldn't read that profile (error \(status)). Try again in a minute."

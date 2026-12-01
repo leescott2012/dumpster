@@ -44,7 +44,7 @@ enum AIConsent {
         let allowed = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
             let alert = UIAlertController(
                 title: "Use AI features?",
-                message: "To use AI, Dumpster sends the photos and text involved (including each photo's date, time, camera and place name) to outside AI companies: Anthropic (Claude), with Google, OpenAI or OpenRouter as backups, or the provider whose key you add. Instagram scans also use Apify. Videos are never sent.",
+                message: "To use AI, Dumpstr sends the photos and text involved (including each photo's date, time, camera and place name) to outside AI companies: Anthropic (Claude), with Google, OpenAI or OpenRouter as backups, or the provider whose key you add. Instagram scans also use Apify. Videos are never sent.",
                 preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "Not now", style: .cancel) { _ in c.resume(returning: false) })
             alert.addAction(UIAlertAction(title: "Allow", style: .default) { _ in c.resume(returning: true) })
@@ -389,7 +389,7 @@ final class LLMService: ObservableObject {
 
     // MARK: - Photo Classification (vision) — user's own configured provider
     //
-    // Priority for photo scanning is: 1) LabelService (signed-in → Dumpster's
+    // Priority for photo scanning is: 1) LabelService (signed-in → Dumpstr's
     // server, Claude Vision, server-side key — see PhotoPoolView.rescanAll),
     // 2) this — the user's OWN configured provider, when LabelService is
     // unavailable (signed out / offline / out of credits / server error),
@@ -503,7 +503,7 @@ final class LLMService: ObservableObject {
 
     func generateCaption(for dumpTitle: String, category: String, tasteBlock: String = "", labels: [String] = [],
                          tone: CaptionTone? = nil, about: String = "", photos: [SuggestPhoto] = []) async throws -> CaptionResult {
-        // No own key: use Dumpster's server AI (signed-in users, credit-charged by the server).
+        // No own key: use Dumpstr's server AI (signed-in users, credit-charged by the server).
         if !hasAnyAPIKey {
             guard await ServerAI.isAvailable else { return LLMService.fallbackCaptions(for: category, title: dumpTitle) }
             return try await serverCaption(title: dumpTitle, category: category, tasteBlock: tasteBlock, labels: labels, tone: tone, about: about, photos: photos)
@@ -824,7 +824,7 @@ final class LLMService: ObservableObject {
         let vibeSection = vibe.map { "\nCurrent vibe tag: \"\($0)\"" } ?? ""
 
         let systemPrompt = """
-        You are the Valet, the AI assistant inside Dumpster, an Instagram carousel sequencing app. \
+        You are the Valet, the AI assistant inside Dumpstr, an Instagram carousel sequencing app. \
         The user is chatting with you about a specific dump (carousel). You can:
         1. REORDER photos in the dump
         2. SWAP IN photos from the pool into the dump
@@ -928,7 +928,7 @@ final class LLMService: ObservableObject {
         return DumpChatResponse(reply: reply, actions: validActions)
     }
 
-    // MARK: - Dumpster server AI (/api/ai-*) — default path, no user key needed
+    // MARK: - Dumpstr server AI (/api/ai-*) — default path, no user key needed
     //
     // Same endpoints and request shapes as the web client. The server verifies the
     // Supabase JWT, applies the rate/budget/credit checks and does ALL charging; the
@@ -1107,7 +1107,7 @@ final class LLMService: ObservableObject {
 
         var errorDescription: String? {
             switch self {
-            case .noAPIKey:                  return "Sign in to use Dumpster AI, or add your own API key in AI Settings."
+            case .noAPIKey:                  return "Sign in to use Dumpstr AI, or add your own API key in AI Settings."
             case .insufficientCredits:       return "You're out of credits. Get more to keep using AI."
             case .encodingFailed:            return "Failed to encode the request."
             case .invalidResponse:           return "Received an invalid response from the API."

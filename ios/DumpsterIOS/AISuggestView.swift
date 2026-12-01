@@ -587,10 +587,7 @@ struct AISuggestView: View {
             analyzed[id] = AnalyzedPhoto(image: img, localURL: url, filename: url.lastPathComponent,
                                          category: p?.category ?? "LIFESTYLE", clusterKey: p?.category ?? "LIFESTYLE",
                                          faceCount: 0, labels: p?.labels ?? [])
-            sample.append(.init(id: id, dataURL: "data:image/jpeg;base64," + jpeg.base64EncodedString(),
-                                category: p?.category ?? "LIFESTYLE",
-                                alt: ((p?.labels ?? []).prefix(3) + [p?.placeName].compactMap { $0.map { "at \($0)" } }).joined(separator: ", "),
-                                takenAt: p?.takenAt, camera: p?.camera))
+            sample.append(.init(id: id, dataURL: "data:image/jpeg;base64," + jpeg.base64EncodedString(), photo: p))
         }
         guard sample.count >= 2 else { return nil }
         let note = filters.vibeNote.trimmingCharacters(in: .whitespacesAndNewlines)

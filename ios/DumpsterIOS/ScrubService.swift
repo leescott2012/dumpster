@@ -353,7 +353,7 @@ final class LabelService {
 
     /// Downscaled JPEG data URL straight off the file via CGImageSource —
     /// the full image is never decoded into memory.
-    private static func jpegDataURL(relativePath: String, maxDim: Int = 1024, quality: CGFloat = 0.65) -> String? {
+    static func jpegDataURL(relativePath: String, maxDim: Int = 1024, quality: CGFloat = 0.65) -> String? {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let fileURL = docs.appendingPathComponent(relativePath)
         let opts = [

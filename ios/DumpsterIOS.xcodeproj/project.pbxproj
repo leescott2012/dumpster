@@ -37,6 +37,7 @@
 		AA11000000000000000000B2 /* LabelHealthSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11000000000000000000B1 /* LabelHealthSheet.swift */; };
 		AA11BB22CC33DD44EE55FF66 /* HapticManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF11EE22DD33CC44BB55AA66 /* HapticManager.swift */; };
 		AA22CC33DD44EE55FF6600A1 /* TasteMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF22DD33EE44FF55006677A1 /* TasteMerge.swift */; };
+		A1A1C0DE0000000000000001 /* AILogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A1C0DE0000000000000002 /* AILogic.swift */; };
 		AA22CC33DD44EE55FF660077 /* ScrubService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF22DD33EE44FF55006677AA /* ScrubService.swift */; };
 		AA33DD44EE55FF6600778899 /* ScrubInstagramSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF33EE44FF55006677889900 /* ScrubInstagramSheet.swift */; };
 		B011D0C00000000000000001 /* AuthManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C0FFEE0000000000000001 /* AuthManager.swift */; };
@@ -158,6 +159,7 @@
 		F3115232C67E460CA16F1007 /* Dump3DCarouselView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Dump3DCarouselView.swift; sourceTree = "<group>"; };
 		FF11EE22DD33CC44BB55AA66 /* HapticManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HapticManager.swift; sourceTree = "<group>"; };
 		FF22DD33EE44FF55006677A1 /* TasteMerge.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TasteMerge.swift; sourceTree = "<group>"; };
+		A1A1C0DE0000000000000002 /* AILogic.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AILogic.swift; sourceTree = "<group>"; };
 		FF22DD33EE44FF55006677AA /* ScrubService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScrubService.swift; sourceTree = "<group>"; };
 		FF33EE44FF55006677889900 /* ScrubInstagramSheet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScrubInstagramSheet.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -256,6 +258,7 @@
 				B2C3D4E5F6A7B8C9D0E1F2A3 /* PhotoAnalyzer.swift */,
 				FF22DD33EE44FF55006677AA /* ScrubService.swift */,
 				FF22DD33EE44FF55006677A1 /* TasteMerge.swift */,
+				A1A1C0DE0000000000000002 /* AILogic.swift */,
 				FF22DD33EE44FF55007788B3 /* SocialViews.swift */,
 				FF22DD33EE44FF55007788B2 /* SocialService.swift */,
 				FF22DD33EE44FF55007788B1 /* SocialLogic.swift */,
@@ -414,6 +417,7 @@
 				AA11BB22CC33DD44EE55FF66 /* HapticManager.swift in Sources */,
 				AA22CC33DD44EE55FF660077 /* ScrubService.swift in Sources */,
 				AA22CC33DD44EE55FF6600A1 /* TasteMerge.swift in Sources */,
+				A1A1C0DE0000000000000001 /* AILogic.swift in Sources */,
 				AA22CC33DD44EE55FF6600B3 /* SocialViews.swift in Sources */,
 				AA22CC33DD44EE55FF6600B2 /* SocialService.swift in Sources */,
 				AA22CC33DD44EE55FF6600B1 /* SocialLogic.swift in Sources */,

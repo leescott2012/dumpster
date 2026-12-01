@@ -468,13 +468,15 @@ struct CaptionSheetView: View {
         let category = categoryOverride.trimmingCharacters(in: .whitespacesAndNewlines)
 
         do {
+            let stills = await LLMService.captionPhotos(photos(of: dump))
             let result = try await LLMService.shared.generateCaption(
                 for: title.isEmpty ? dump.title : title,
                 category: category.isEmpty ? detectedCategory(of: dump) : category,
                 tasteBlock: tasteBlock,
                 labels: labels,
                 tone: tone,
-                about: about
+                about: about,
+                photos: stills
             )
             let caps = result.captions.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }.prefix(3).map { $0 }

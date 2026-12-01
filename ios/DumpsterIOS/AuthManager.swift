@@ -48,13 +48,19 @@ final class AuthManager: ObservableObject {
     // MARK: - OAuth
     private let webAuthContextProvider = WebAuthContextProvider()
     private var webAuthSession: ASWebAuthenticationSession?
+    private var refreshTask: Task<Void, Never>?
 
     private init() {
         // Restore persisted session on launch
-        if let stored = loadSessionFromKeychain() {
-            session = stored
-            // Proactively refresh in background — tokens expire, refresh never does (until rotated)
-            Task { await silentRefresh() }
+        session = loadSessionFromKeychain()
+        // Access tokens expire after about an hour: renew at launch, then watch for it.
+        // The sleep counts time spent in the background, so this also fires on return.
+        Task {
+            await silentRefresh()
+            while true {
+                try? await Task.sleep(for: .seconds(60))
+                await refreshIfStale()
+            }
         }
     }
 
@@ -211,18 +217,35 @@ final class AuthManager: ObservableObject {
 
     // MARK: - Token Refresh
 
-    /// Silently refresh using stored refresh token. Call on app foreground.
+    /// Renews the sign-in when it has under 5 minutes left. Safe to call often.
+    func refreshIfStale() async {
+        guard let token = session?.accessToken, AILogic.secondsLeft(token) < 300 else { return }
+        await silentRefresh()
+    }
+
+    /// Silently refresh using the stored refresh token.
     func silentRefresh() async {
+        // One at a time: each refresh token works only once.
+        if let refreshTask { return await refreshTask.value }
         guard let stored = session else { return }
-        do {
-            let refreshed = try await SupabaseClient.shared.refreshSession(refreshToken: stored.refreshToken)
-            session = refreshed
-            saveSessionToKeychain(refreshed)
-        } catch {
-            // Refresh failed → session is dead, clear it
-            session = nil
-            deleteSessionFromKeychain()
+        let task = Task {
+            do {
+                let refreshed = try await SupabaseClient.shared.refreshSession(refreshToken: stored.refreshToken)
+                guard session?.refreshToken == stored.refreshToken else { return }   // signed out meanwhile
+                session = refreshed
+                saveSessionToKeychain(refreshed)
+            } catch SupabaseClient.SupabaseError.httpError(let code, _) where [400, 401, 403].contains(code) {
+                // The server rejected the sign-in itself, so it is dead.
+                guard session?.refreshToken == stored.refreshToken else { return }
+                session = nil
+                deleteSessionFromKeychain()
+            } catch {
+                // Offline or server trouble: stay signed in and try again later.
+            }
         }
+        refreshTask = task
+        await task.value
+        refreshTask = nil
     }
 
     // MARK: - Keychain persistence

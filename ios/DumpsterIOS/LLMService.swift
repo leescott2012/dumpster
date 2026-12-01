@@ -44,7 +44,7 @@ enum AIConsent {
         let allowed = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
             let alert = UIAlertController(
                 title: "Use AI features?",
-                message: "To use AI, Dumpster sends the photos and text involved to outside AI companies: Anthropic (Claude), with Google, OpenAI or OpenRouter as backups, or the provider whose key you add. Instagram scans also use Apify. Videos are never sent.",
+                message: "To use AI, Dumpster sends the photos and text involved (including each photo's date, time, camera and place name) to outside AI companies: Anthropic (Claude), with Google, OpenAI or OpenRouter as backups, or the provider whose key you add. Instagram scans also use Apify. Videos are never sent.",
                 preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "Not now", style: .cancel) { _ in c.resume(returning: false) })
             alert.addAction(UIAlertAction(title: "Allow", style: .default) { _ in c.resume(returning: true) })
@@ -1027,12 +1027,24 @@ final class LLMService: ObservableObject {
 
     /// /api/ai-suggest — Claude Vision picks the best carousel from pool photos (the server charges
     /// for it). Photos carry downscaled JPEG data URLs. Returns clusters as photo-id lists.
-    struct SuggestPhoto { let id: String; let dataURL: String; let category: String; let alt: String }
+    struct SuggestPhoto {
+        let id: String; let dataURL: String; let category: String; let alt: String
+        var takenAt: Date? = nil   // wall-clock as UTC, which is how the server prints it
+        var camera: String? = nil
+
+        /// Date and camera for the server's photo line. GPS coordinates are never sent.
+        var meta: [String: Any] {
+            var m: [String: Any] = [:]
+            if let takenAt { m["takenAt"] = Int(takenAt.timeIntervalSince1970 * 1000) }
+            if let camera { m["camera"] = camera }
+            return m
+        }
+    }
     struct SuggestCluster { let name: String; let subtitle: String; let photoIds: [String] }
 
     func serverSuggest(photos: [SuggestPhoto], targetCount: Int?, tasteBlock: String, variation: Int = 0, avoidIds: [String] = []) async throws -> [SuggestCluster] {
         var body: [String: Any] = [
-            "photos": photos.prefix(20).map { ["id": $0.id, "url": $0.dataURL, "category": $0.category, "alt": $0.alt] },
+            "photos": photos.prefix(20).map { ["id": $0.id, "url": $0.dataURL, "category": $0.category, "alt": $0.alt, "meta": $0.meta] },
             "variation": variation,
             "avoidIds": avoidIds,
             "tasteBlock": userContextBlock(tasteBlock: tasteBlock),

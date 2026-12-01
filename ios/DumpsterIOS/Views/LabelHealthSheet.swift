@@ -5,8 +5,8 @@ import ImageIO
 // MARK: - Scan button (price + confirm) — replaces the bare "Rescan All" button
 
 /// Shows an honest estimate before a paid Scan and requires a confirm tap.
-/// Server Scan costs CreditManager.Cost.scanRequest credits per request of up to
-/// Cost.scanBatchPhotos photos. Signed out → free on-device scan, no confirm of cost.
+/// Server Scan costs CreditManager.Cost.scanPerPhoto credits per photo.
+/// Signed out → free on-device scan, no confirm of cost.
 struct ScanButton: View {
     let isRescanning: Bool
     /// `useServer` false = on-device only (free).
@@ -22,7 +22,6 @@ struct ScanButton: View {
 
     private var scannable: Int { LabelHealthManager.snapshot(photos).filter { !$0.isVideo }.count }
     private var cost: Int { CreditManager.Cost.scan(photoCount: scannable) }
-    private var requests: Int { cost / CreditManager.Cost.scanRequest }
     private var canPay: Bool { credits.balance >= cost }
 
     var body: some View {
@@ -58,7 +57,7 @@ struct ScanButton: View {
             if !auth.isSignedIn {
                 Text("Sign in to use AI labels. On-device labels are free but less specific.")
             } else if canPay {
-                Text("AI scan is about \(cost) credits (\(requests) request\(requests == 1 ? "" : "s") × \(CreditManager.Cost.scanRequest)). You have \(credits.balance) credits. Videos are never scanned.")
+                Text("AI scan is about \(cost) credits (1 per photo). You have \(credits.balance) credits. Videos are never scanned.")
             } else {
                 Text("AI scan is about \(cost) credits and you have \(credits.balance). Get credits, or scan on this device for free.")
             }
@@ -188,7 +187,8 @@ struct LabelHealthSheet: View {
                         Toggle("Free first scan (auto)", isOn: Binding(get: { mgr.store.autoFix }, set: { mgr.setAutoFix($0) }))
                             .font(.system(size: 12)).tint(gold)
                         Button {
-                            Task { await mgr.runFix(force: true) }
+                            if AuthManager.shared.jwt == nil { message = "Sign in to use your free scan." }
+                            else { Task { await mgr.runFix(force: true) } }
                         } label: {
                             Label(mgr.fix == .running ? "Fixing…" : "Scan free now", systemImage: "wand.and.stars")
                                 .font(.system(size: 11, weight: .bold)).foregroundColor(.black)

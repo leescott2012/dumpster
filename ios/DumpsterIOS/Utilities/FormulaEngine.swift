@@ -143,7 +143,10 @@ enum FormulaEngine {
             remaining.remove(at: bestIdx)
         }
 
-        return result.compactMap { $0 }
+        var arranged = result.compactMap { $0 }
+        // Templates hold 7 or 12 slots; extra photos go before the closer instead of being dropped.
+        arranged.insert(contentsOf: remaining, at: arranged.count - 1)
+        return arranged
     }
 
     // MARK: - Slot Lookup

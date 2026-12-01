@@ -70,13 +70,13 @@ enum AutoGenFilterEngine {
         var out = photos.filter { photo in
             // Date range — no-metadata photos excluded whenever this filter is active.
             if hasDateFilter {
-                guard let taken = photo.takenAt else { return false }
+                guard let taken = photo.localTakenAt else { return false }
                 if let from = dateFromStart, taken < from { return false }
                 if let to = dateToEnd, taken > to { return false }
             }
             // Time-of-day (hard window) — no-metadata photos excluded whenever active.
             if hasTimeFilter {
-                guard let taken = photo.takenAt else { return false }
+                guard let taken = photo.localTakenAt else { return false }
                 let minOfDay = minuteOfDay(taken, cal)
                 if let from = timeFromMin, let to = timeToMin, from > to {
                     // Wrap-around window, e.g. 22:00 → 02:00.

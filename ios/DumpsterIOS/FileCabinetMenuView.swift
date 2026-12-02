@@ -2214,8 +2214,8 @@ struct AboutHelpTabView: View {
 
             // Legal links (same three as web)
             HStack(spacing: 16) {
-                if let u = URL(string: "\(ReferralManager.webBase)/privacy") { Link("Privacy", destination: u) }
-                if let u = URL(string: "\(ReferralManager.webBase)/terms") { Link("Terms", destination: u) }
+                if let u = URL(string: "\(ReferralManager.shareBase)/privacy") { Link("Privacy", destination: u) }
+                if let u = URL(string: "\(ReferralManager.shareBase)/terms") { Link("Terms", destination: u) }
                 Spacer()
                 if let u = URL(string: "mailto:support@chamillioncollective.com") { Link("Contact", destination: u) }
             }

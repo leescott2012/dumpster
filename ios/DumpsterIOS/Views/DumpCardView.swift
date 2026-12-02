@@ -56,6 +56,7 @@ struct DumpCardView: View {
     @State private var showDumpMenu = false
     @State private var showChatSheet = false
     @State private var show3DPreview = false
+    @State private var showReminder = false
     @State private var draggingPhotoId: String? = nil
     @State private var highlightedPhotoId: String? = nil
     @State private var recyclePhoto: DumpPhoto? = nil
@@ -104,7 +105,8 @@ struct DumpCardView: View {
                 onCaptions: { showCaptionSheet = true },
                 onShare: shareDump,
                 onPreview3D: { show3DPreview = true },
-                onInstagram: { /* handle instagram */ },
+                onInstagram: sendToInstagram,
+                onRemind: { showReminder = true },
                 onDelete: { showDeleteConfirm = true },
                 onHeart: toggleDumpFavorite,
                 onRate: rateDump,
@@ -113,6 +115,10 @@ struct DumpCardView: View {
         }
         .sheet(isPresented: $showCaptionSheet) {
             CaptionSheetView(initialDumpID: dump.id, allPhotos: allPhotos, tasteExamples: tasteExamples)
+        }
+        .sheet(isPresented: $showReminder) {
+            PostReminderSheet(dumpID: dump.id, title: dump.title)
+                .presentationDetents([.medium])
         }
         .sheet(isPresented: $showChatSheet) {
             DumpChatSheet(
@@ -503,6 +509,7 @@ struct DumpCardView: View {
 
     private func deleteDump() {
         HapticManager.shared.playDelete()
+        InstagramHandoff.shared.cancelReminder(dumpID: dump.id)
         modelContext.delete(dump)
         try? modelContext.save()
     }
@@ -523,6 +530,12 @@ struct DumpCardView: View {
         root.present(av, animated: true)
         // Dashboard: a dump's photos were exported/shared.
         Analytics.track(.dumpExported, metadata: ["photo_count": images.count])
+    }
+
+    private func sendToInstagram() {
+        let photos = photos
+        let caption = DumpCaption.forPosting(dumpID: dump.id, in: modelContext)
+        Task { await InstagramHandoff.shared.send(photos: photos, caption: caption) }
     }
 
     private func recordTasteExample(positive: Bool) {

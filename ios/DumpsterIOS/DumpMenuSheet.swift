@@ -17,6 +17,7 @@ struct DumpMenuSheet: View {
     let onShare: () -> Void
     let onPreview3D: () -> Void
     let onInstagram: () -> Void
+    let onRemind: () -> Void
     let onDelete: () -> Void
     let onHeart: () -> Void
     let onRate: (String?) -> Void
@@ -93,6 +94,18 @@ struct DumpMenuSheet: View {
                     disabled: photosEmpty
                 ) {
                     onInstagram()
+                    dismiss()
+                }
+
+                Divider().background(Color.white.opacity(0.07))
+
+                menuItem(
+                    icon: "bell",
+                    label: "Remind me to post",
+                    tint: .white,
+                    disabled: photosEmpty
+                ) {
+                    onRemind()
                     dismiss()
                 }
 

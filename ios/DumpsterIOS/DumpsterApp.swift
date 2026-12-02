@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UserNotifications
 
 @main
 struct DumpsterApp: App {
@@ -11,6 +12,8 @@ struct DumpsterApp: App {
 
     init() {
         CrashReporter.shared.start()
+        // Set before launch finishes, so a reminder that opens the app is delivered.
+        UNUserNotificationCenter.current().delegate = InstagramHandoff.shared
         let types: [any PersistentModel.Type] = [
             DumpPhoto.self, PhotoDump.self, DumpCaption.self,
             AITasteExample.self, SavedScrub.self, DumpChatMessage.self, VideoItem.self

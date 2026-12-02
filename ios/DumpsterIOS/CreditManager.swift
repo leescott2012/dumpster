@@ -285,12 +285,13 @@ final class CreditManager: ObservableObject {
 @MainActor
 final class ReferralManager: ObservableObject {
     static let shared = ReferralManager()
-    static let webBase = "https://dumpster-web-manus.vercel.app"
+    static let webBase = "https://dumpster-web-manus.vercel.app"   // API calls only
+    static let shareBase = "https://dumpstr.chamillioncollective.com"   // anything people see
     private let key = "dumpster_ref_code"
 
     @Published private(set) var myCode: String?
 
-    var myLink: URL? { myCode.flatMap { URL(string: "\(Self.webBase)/?ref=\($0)") } }
+    var myLink: URL? { myCode.flatMap { URL(string: "\(Self.shareBase)/?ref=\($0)") } }
 
     /// Remember a friend's code (deep link dumpster://invite?code=X, or pasted).
     @discardableResult

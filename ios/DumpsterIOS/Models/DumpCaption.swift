@@ -44,6 +44,17 @@ final class DumpCaption {
         self.deleted = deleted
     }
 
+    // MARK: - Posting
+
+    /// The caption to copy when posting a dump: a favourite if there is one, else the first.
+    static func forPosting(dumpID: String, in context: ModelContext) -> String? {
+        let id: String? = dumpID
+        let all = (try? context.fetch(FetchDescriptor<DumpCaption>(
+            predicate: #Predicate { $0.dumpId == id && !$0.deleted && !$0.banned },
+            sortBy: [SortDescriptor(\.createdAt)]))) ?? []
+        return (all.first { $0.favorited } ?? all.first)?.text
+    }
+
     // MARK: - Deterministic Seed ID
 
     /// Produces the same ID as the web's `captionPool.ts:seedId(style, text)`.

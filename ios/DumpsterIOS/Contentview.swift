@@ -106,6 +106,7 @@ struct ContentView: View {
     @State private var tourAfterAutoGen = false
     @ObservedObject private var auth = AuthManager.shared
     @ObservedObject private var social = SocialStore.shared
+    @ObservedObject private var handoff = InstagramHandoff.shared
     @Query private var allPhotos: [DumpPhoto]
     @Query private var allDumps: [PhotoDump]
     @Environment(\.modelContext) private var modelContext
@@ -199,6 +200,24 @@ struct ContentView: View {
         .onChange(of: social.openCredits) { _, on in
             if on { social.openCredits = false; CreditManager.shared.showOutOfCredits = true }
         }
+        .alert(handoff.outcome?.title ?? "", isPresented: Binding(
+            get: { handoff.outcome != nil }, set: { if !$0 { handoff.outcome = nil } }),
+            presenting: handoff.outcome) { outcome in
+            if outcome.canOpen {
+                Button("Open Instagram") { handoff.openInstagram() }
+                Button("Later", role: .cancel) {}
+            } else {
+                Button("OK", role: .cancel) {}
+            }
+        } message: { outcome in Text(outcome.message) }
+        .alert("Time to post", isPresented: Binding(
+            get: { handoff.dueDumpID != nil && allDumps.contains { $0.id == handoff.dueDumpID } },
+            set: { if !$0 { handoff.dueDumpID = nil } })) {
+            Button("Send to Instagram") { sendDueDump(handoff.dueDumpID) }
+            Button("Not now", role: .cancel) {}
+        } message: {
+            Text(allDumps.first { $0.id == handoff.dueDumpID }?.title ?? "")
+        }
         .fullScreenCover(isPresented: $appState.showSettings) {
             SettingsView(isPresented: $appState.showSettings)
         }
@@ -208,6 +227,15 @@ struct ContentView: View {
         .onChange(of: appState.showOnboarding) { _, showing in
             if !showing { onboardingDone = true }
         }
+    }
+
+    /// A tapped reminder: gather that dump's photos and caption, then hand off.
+    private func sendDueDump(_ id: String?) {
+        guard let dump = allDumps.first(where: { $0.id == id }) else { return }
+        let byID = Dictionary(allPhotos.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let photos = dump.photoIDs.compactMap { byID[$0] }
+        let caption = DumpCaption.forPosting(dumpID: dump.id, in: modelContext)
+        Task { await handoff.send(photos: photos, caption: caption) }
     }
 
     // MARK: - First-run onboarding (mirror of web Home.tsx `onboardingOpen`)

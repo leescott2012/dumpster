@@ -9,6 +9,7 @@ struct DumpsterApp: App {
     private let didRecoverStore: Bool
     @State private var showRecoveryAlert = false
     @ObservedObject private var credits = CreditManager.shared
+    @ObservedObject private var auth = AuthManager.shared
 
     init() {
         CrashReporter.shared.start()
@@ -77,6 +78,12 @@ struct DumpsterApp: App {
                     Button("OK", role: .cancel) {}
                 } message: {
                     Text("Your on-device library couldn't be opened after an update. If you're signed in, your synced data will come back from your account.")
+                }
+                // Runs at launch when signed in, and again whenever the account changes.
+                .task(id: auth.userId) {
+                    if let userId = auth.userId {
+                        await CloudLibrary.pull(userId: userId, context: container.mainContext)
+                    }
                 }
                 .task {
                     showRecoveryAlert = didRecoverStore

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import UIKit
 
 // MARK: - AI Profile Sync (NATIVE_PORT.md §1)
 //
@@ -8,7 +9,7 @@ import SwiftData
 // so the user's AI knowledge persists across iOS devices (and web).
 //
 // What syncs:    taste_profile, ai_rules, caption_pool
-// What does NOT: photos, dumps, workspace state
+// What does NOT: workspace state. Photos + dumps are download-only: CloudLibrary, at the end of this file.
 //
 // Merge semantics (must match web exactly):
 // - Scalars (taste_profile, ai_rules): cloud wins if non-empty, else keep local.
@@ -364,4 +365,112 @@ final class ModelContextHolder {
     static let shared = ModelContextHolder()
     var context: ModelContext?
     private init() {}
+}
+
+// MARK: - Cloud library (download only)
+
+/// Brings the account's website photos and dumps onto this iPhone.
+/// Nothing made on the phone is uploaded, so the website copy can't be damaged.
+/// Videos are never in the cloud, so none come down.
+@MainActor
+enum CloudLibrary {
+    private static let ownerKey = "cloud_pulled_owner"
+    private static let idsKey = "cloud_pulled_ids"   // photo + dump ids already downloaded
+    private static var running = false
+
+    private struct PhotoRow: Decodable { let id: String; let url: String; let category: String?; let label: String? }
+    private struct DumpRow: Decodable { let id: String; let title: String? }
+    private struct LinkRow: Decodable { let dump_id: String; let photo_id: String; let order: Int? }
+
+    static func pull(userId: String, context: ModelContext) async {
+        // Wait for an earlier pull (account switched mid-download) instead of dropping this one.
+        while running {
+            try? await Task.sleep(for: .milliseconds(300))
+            if Task.isCancelled { return }
+        }
+        running = true
+        defer { running = false }
+        await AuthManager.shared.refreshIfStale()
+        guard AuthManager.shared.userId == userId, let jwt = AuthManager.shared.jwt else { return }
+        removeOtherAccounts(keeping: userId, context: context)
+        do {
+            let photos: [PhotoRow] = try await rows("photos?select=id,url,category,label&user_id=eq.\(userId)&order=order", jwt: jwt)
+            let dumps: [DumpRow] = try await rows("dumps?select=id,title&user_id=eq.\(userId)", jwt: jwt)
+            // An id the user deleted stays in `pulled`, so it does not come back.
+            var pulled = Set(UserDefaults.standard.stringArray(forKey: idsKey) ?? [])
+            var local = Set(try context.fetch(FetchDescriptor<DumpPhoto>()).map(\.id))
+
+            // ponytail: one at a time; parallel downloads if big libraries feel slow
+            for row in photos where !pulled.contains(row.id) && !local.contains(row.id) {
+                guard let url = URL(string: row.url), url.scheme == "https",
+                      !VideoStore.isVideoPath(url.path),
+                      let (data, resp) = try? await URLSession.shared.data(from: url),
+                      (resp as? HTTPURLResponse)?.statusCode == 200,
+                      UIImage(data: data) != nil else { continue }
+                guard AuthManager.shared.userId == userId else { return }   // signed out meanwhile
+                guard let path = PhotoStorageManager.shared.saveImageData(data) else { continue }
+                let category = (row.category ?? "").isEmpty ? "LIFESTYLE" : row.category!
+                context.insert(DumpPhoto(id: row.id, localPath: path, filename: url.lastPathComponent,
+                                         category: category.uppercased(),
+                                         labels: [row.label].compactMap { $0 }.filter { !$0.isEmpty }))
+                try context.save()
+                local.insert(row.id)
+                pulled.insert(row.id)
+                UserDefaults.standard.set(Array(pulled), forKey: idsKey)
+            }
+
+            let wanted = dumps.filter { !pulled.contains($0.id) }
+            guard !wanted.isEmpty else { return }
+            let list = wanted.map { "\"\($0.id)\"" }.joined(separator: ",")
+                .addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+            let links: [LinkRow] = try await rows("dump_photos?select=dump_id,photo_id,order&dump_id=in.(\(list))", jwt: jwt)
+            guard AuthManager.shared.userId == userId else { return }
+            let existing = try context.fetch(FetchDescriptor<PhotoDump>())
+            var num = existing.map(\.num).max() ?? 0
+            for row in wanted where !existing.contains(where: { $0.id == row.id }) {
+                let ids = links.filter { $0.dump_id == row.id }
+                    .sorted { ($0.order ?? 0) < ($1.order ?? 0) }
+                    .map(\.photo_id)
+                // A photo still missing means a failed download: try the whole dump next time.
+                guard ids.allSatisfy({ local.contains($0) || pulled.contains($0) }) else { continue }
+                num += 1
+                context.insert(PhotoDump(id: row.id, num: num, title: row.title ?? "Untitled Dump",
+                                         photoIDs: ids.filter { local.contains($0) }))
+                pulled.insert(row.id)
+            }
+            try context.save()
+            UserDefaults.standard.set(Array(pulled), forKey: idsKey)
+        } catch {
+            CrashReporter.shared.capture(error, tags: ["action": "cloud_library_pull"])
+        }
+    }
+
+    /// A different account signed in: take the previous account's downloads off the phone.
+    /// They stay in that account's cloud and come back when it signs in again.
+    private static func removeOtherAccounts(keeping userId: String, context: ModelContext) {
+        let defaults = UserDefaults.standard
+        if let owner = defaults.string(forKey: ownerKey), owner != userId {
+            let old = Set(defaults.stringArray(forKey: idsKey) ?? [])
+            for photo in (try? context.fetch(FetchDescriptor<DumpPhoto>())) ?? [] where old.contains(photo.id) {
+                try? FileManager.default.removeItem(at: photo.imageURL)
+                context.delete(photo)
+            }
+            for dump in (try? context.fetch(FetchDescriptor<PhotoDump>())) ?? [] where old.contains(dump.id) {
+                context.delete(dump)
+            }
+            try? context.save()
+            defaults.removeObject(forKey: idsKey)
+        }
+        defaults.set(userId, forKey: ownerKey)
+    }
+
+    private static func rows<T: Decodable>(_ path: String, jwt: String) async throws -> [T] {
+        guard let url = URL(string: "\(SupabaseClient.url)/rest/v1/\(path)") else { return [] }
+        var req = URLRequest(url: url)
+        SupabaseClient.shared.authHeaders(jwt: jwt).forEach { req.setValue($1, forHTTPHeaderField: $0) }
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw SupabaseClient.SupabaseError.httpError(status, "library") }
+        return try JSONDecoder().decode([T].self, from: data)
+    }
 }

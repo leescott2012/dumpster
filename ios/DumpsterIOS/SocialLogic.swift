@@ -86,3 +86,29 @@ enum SocialLogic {
 
     static func badgeText(_ n: Int) -> String { n > 9 ? "9+" : "\(n)" }
 }
+
+// MARK: - One library per account
+
+enum AccountSlots {
+    /// Settings that belong to a person, not to the phone.
+    static let personalKeys = [
+        "ai_style_profile", "ai_engagement_playbook", "ai_rules", "dump_styles", "active_dump_style",
+        "active_scrub_id", "ig_handle", "dumpster_ig_handle", "ig_handle_pushed_value", "ig_pending_day",
+        "ig_pending_unsynced", "custom_labels", "label_health_v1", "cloud_pulled_ids", "exifBackfillTried",
+        "llm_caption_style", "dumpster_ai_consent",
+    ]
+
+    /// The account that was here before libraries were split keeps the original store.
+    static func storeName(_ user: String?, home: String?) -> String {
+        guard let user, let home, user != home else { return "default.store" }
+        return "library-\(user).store"
+    }
+
+    /// Puts `old`'s settings away and brings `new`'s out.
+    static func swapSettings(from old: String, to new: String, in d: UserDefaults) {
+        for key in personalKeys {
+            d.set(d.object(forKey: key), forKey: "acct.\(old).\(key)")
+            d.set(d.object(forKey: "acct.\(new).\(key)"), forKey: key)
+        }
+    }
+}

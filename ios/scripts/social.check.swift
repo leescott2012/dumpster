@@ -32,6 +32,16 @@ func check(_ c: Bool, _ m: String) { if !c { print("FAIL: \(m)"); exit(1) } }
         check(SocialLogic.parseDate("2026-10-22T15:04:05.123456+00:00") != nil, "date micros")
         check(SocialLogic.parseDate("2026-10-22T15:04:05Z") != nil, "date plain")
         check(SocialLogic.badgeText(12) == "9+" && SocialLogic.badgeText(4) == "4", "badge")
+        check(AccountSlots.storeName("a", home: "a") == "default.store", "first account keeps its library")
+        check(AccountSlots.storeName("b", home: "a") == "library-b.store", "other account gets its own")
+        let d = UserDefaults(suiteName: "slots-check")!
+        d.removePersistentDomain(forName: "slots-check")
+        d.set("a taste", forKey: "ai_style_profile")
+        AccountSlots.swapSettings(from: "a", to: "b", in: d)
+        check(d.string(forKey: "ai_style_profile") == nil, "new account starts clean")
+        d.set("b taste", forKey: "ai_style_profile")
+        AccountSlots.swapSettings(from: "b", to: "a", in: d)
+        check(d.string(forKey: "ai_style_profile") == "a taste", "settings come back")
         print("social checks passed")
     }
 }

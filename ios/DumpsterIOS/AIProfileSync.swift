@@ -110,6 +110,9 @@ final class AIProfileSync {
         }
     }
 
+    /// A save still waiting must not run after the account changed.
+    func cancelPendingSave() { saveTask?.cancel() }
+
     // MARK: - Load from Supabase
 
     private func loadCloud(userId: String, jwt: String) async throws -> CloudAIProfile? {
@@ -367,6 +370,105 @@ final class ModelContextHolder {
     private init() {}
 }
 
+// MARK: - Account library
+//
+// Each account on this iPhone has its own photos, dumps, captions and taste settings.
+// Signing out leaves the last library on screen; a different account switches to its own.
+
+@MainActor
+final class Library: ObservableObject {
+    static let shared = Library()
+
+    private static let homeKey = "library_home"       // account that owns default.store
+    private static let activeKey = "library_active"   // account whose library is showing
+
+    @Published private(set) var container: ModelContainer
+    @Published private(set) var active: String?
+    private var home: String?
+    private var opened: [String: ModelContainer] = [:]   // kept alive: views may still hold their models
+    private(set) var didRecoverStore = false
+
+    private init() {
+        let d = UserDefaults.standard
+        // Installs from before this change: the last downloaded or signed-in account owns what is there.
+        let home = d.string(forKey: Self.homeKey) ?? d.string(forKey: "cloud_pulled_owner")
+            ?? AuthManager.shared.userId
+        let active = d.string(forKey: Self.activeKey) ?? home
+        let name = AccountSlots.storeName(active, home: home)
+        let made = Self.open(name)
+        self.home = home
+        self.active = active
+        container = made.container
+        didRecoverStore = made.recovered
+        opened[name] = made.container
+        d.set(home, forKey: Self.homeKey)
+        d.set(active, forKey: Self.activeKey)
+        ModelContextHolder.shared.context = made.container.mainContext
+        if let signedIn = AuthManager.shared.userId { activate(signedIn) }
+    }
+
+    /// Call before anything reads or syncs data for `user`.
+    func activate(_ user: String) {
+        let d = UserDefaults.standard
+        guard let old = active else {   // first account on this phone keeps what is already there
+            home = user
+            active = user
+            d.set(user, forKey: Self.homeKey)
+            d.set(user, forKey: Self.activeKey)
+            return
+        }
+        guard user != old else { return }
+        AIProfileSync.shared.cancelPendingSave()
+        try? container.mainContext.save()
+        AccountSlots.swapSettings(from: old, to: user, in: d)
+        let name = AccountSlots.storeName(user, home: home)
+        let next = opened[name] ?? Self.open(name).container
+        opened[name] = next
+        container = next
+        active = user
+        d.set(user, forKey: Self.activeKey)
+        ModelContextHolder.shared.context = next.mainContext
+        AIProfileSync.shared.seedIfNeeded(context: next.mainContext)
+        LabelHealthManager.shared.reload()
+    }
+
+    /// The account was deleted: drop its settings along with its data.
+    func forgetSettings() {
+        AccountSlots.personalKeys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+        LabelHealthManager.shared.reload()
+    }
+
+    private static func open(_ name: String) -> (container: ModelContainer, recovered: Bool) {
+        let schema = Schema([
+            DumpPhoto.self, PhotoDump.self, DumpCaption.self,
+            AITasteExample.self, SavedScrub.self, DumpChatMessage.self, VideoItem.self
+        ] as [any PersistentModel.Type])
+        let dir = URL.applicationSupportDirectory
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let config = ModelConfiguration(schema: schema, url: dir.appendingPathComponent(name))
+        do {
+            return (try ModelContainer(for: schema, configurations: config), false)
+        } catch {
+            CrashReporter.shared.capture(error, tags: ["action": "model_container_init"])
+        }
+        // Recovery: move the unreadable store aside (kept as .bak, not deleted) and start fresh.
+        // Last resort: in-memory so the app still launches instead of crashing.
+        let stamp = Int(Date().timeIntervalSince1970)
+        for suffix in ["", "-wal", "-shm"] {
+            let src = dir.appendingPathComponent(name + suffix)
+            if FileManager.default.fileExists(atPath: src.path) {
+                try? FileManager.default.moveItem(at: src, to: dir.appendingPathComponent("\(name)\(suffix).bak-\(stamp)"))
+            }
+        }
+        if let fresh = try? ModelContainer(for: schema, configurations: config) { return (fresh, true) }
+        guard let memory = try? ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true)) else {
+            // In-memory creation only fails if the schema itself is invalid (a build-time bug).
+            preconditionFailure("SwiftData schema is invalid")
+        }
+        return (memory, true)
+    }
+}
+
 // MARK: - Cloud library (download only)
 
 /// Brings the account's website photos and dumps onto this iPhone.
@@ -374,7 +476,6 @@ final class ModelContextHolder {
 /// Videos are never in the cloud, so none come down.
 @MainActor
 enum CloudLibrary {
-    private static let ownerKey = "cloud_pulled_owner"
     private static let idsKey = "cloud_pulled_ids"   // photo + dump ids already downloaded
     private static var running = false
 
@@ -392,7 +493,6 @@ enum CloudLibrary {
         defer { running = false }
         await AuthManager.shared.refreshIfStale()
         guard AuthManager.shared.userId == userId, let jwt = AuthManager.shared.jwt else { return }
-        removeOtherAccounts(keeping: userId, context: context)
         do {
             let photos: [PhotoRow] = try await rows("photos?select=id,url,category,label&user_id=eq.\(userId)&order=order", jwt: jwt)
             let dumps: [DumpRow] = try await rows("dumps?select=id,title&user_id=eq.\(userId)", jwt: jwt)
@@ -443,25 +543,6 @@ enum CloudLibrary {
         } catch {
             CrashReporter.shared.capture(error, tags: ["action": "cloud_library_pull"])
         }
-    }
-
-    /// A different account signed in: take the previous account's downloads off the phone.
-    /// They stay in that account's cloud and come back when it signs in again.
-    private static func removeOtherAccounts(keeping userId: String, context: ModelContext) {
-        let defaults = UserDefaults.standard
-        if let owner = defaults.string(forKey: ownerKey), owner != userId {
-            let old = Set(defaults.stringArray(forKey: idsKey) ?? [])
-            for photo in (try? context.fetch(FetchDescriptor<DumpPhoto>())) ?? [] where old.contains(photo.id) {
-                try? FileManager.default.removeItem(at: photo.imageURL)
-                context.delete(photo)
-            }
-            for dump in (try? context.fetch(FetchDescriptor<PhotoDump>())) ?? [] where old.contains(dump.id) {
-                context.delete(dump)
-            }
-            try? context.save()
-            defaults.removeObject(forKey: idsKey)
-        }
-        defaults.set(userId, forKey: ownerKey)
     }
 
     private static func rows<T: Decodable>(_ path: String, jwt: String) async throws -> [T] {

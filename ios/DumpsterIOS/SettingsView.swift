@@ -356,6 +356,7 @@ struct SettingsView: View {
             }
             llmService.deleteAllAPIKeys()
             try? modelContext.container.deleteAllData()   // local photos/dumps (SwiftData)
+            Library.shared.forgetSettings()
             await auth.signOut()
             isPresented = false
         } catch {

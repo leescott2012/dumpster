@@ -116,6 +116,7 @@ final class AuthManager: ObservableObject {
     }
 
     private func completeSignIn(_ newSession: SupabaseSession) async {
+        Library.shared.activate(newSession.userId)   // before anything reads or syncs
         session = newSession
         saveSessionToKeychain(newSession)
         magicLinkSent = false

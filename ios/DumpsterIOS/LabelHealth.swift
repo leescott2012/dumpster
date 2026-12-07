@@ -201,13 +201,18 @@ final class LabelHealthManager: ObservableObject {
     private var lastRun = Date.distantPast
     private var debounce: Task<Void, Never>?
 
-    private init() {
-        if let data = UserDefaults.standard.data(forKey: Self.key),
-           let s = try? JSONDecoder().decode(LabelHealthStore.self, from: data) {
-            store = s
-        } else {
-            store = LabelHealthStore()
-        }
+    private init() { store = Self.saved() }
+
+    private static func saved() -> LabelHealthStore {
+        UserDefaults.standard.data(forKey: key)
+            .flatMap { try? JSONDecoder().decode(LabelHealthStore.self, from: $0) } ?? LabelHealthStore()
+    }
+
+    /// The account changed.
+    func reload() {
+        debounce?.cancel()
+        store = Self.saved()
+        freeUsed = false
     }
 
     // MARK: Persistence

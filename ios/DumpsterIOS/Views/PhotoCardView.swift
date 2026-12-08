@@ -98,8 +98,24 @@ struct PhotoCardView: View {
                 onCrop: { onCrop?() },
                 onSaveToPhotos: { if let cb = onSaveToPhotos { cb() } else { saveToPhotoLibrary() } },
                 onDismissDuplicate: { onDismissDuplicate?() },
+                onRescan: { rescanLabel() },
                 onRemove: { isDumpContext ? onRemoveFromDump?() : onDelete?() }
             )
+        }
+    }
+
+    private func rescanLabel() {
+        Task {
+            guard let jwt = AuthManager.shared.jwt else { appState.showStatus("Sign in to use AI", duration: 3); return }
+            appState.showStatus("Scanning photo...", duration: 20)
+            let found = await LabelService.shared.label(photos: [(photo.id, photo.localPath)], jwt: jwt)
+            if let r = found.first {
+                photo.category = r.category
+                photo.labels = [r.label]
+                try? modelContext.save()
+                LabelHealthManager.shared.noteScan(found)
+            }
+            appState.showStatus(found.isEmpty ? "Scan failed, try again" : "Photo rescanned", duration: 3)
         }
     }
 

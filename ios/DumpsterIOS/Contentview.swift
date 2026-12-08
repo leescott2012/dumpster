@@ -98,7 +98,11 @@ struct ContentView: View {
     @StateObject private var undoManager = DumpsterUndoManager()
 
     @State private var isExpanded = false
-    @AppStorage("dumpster_tour_seen_v2") private var tourSeen = false
+    @AppStorage("dumpster_tour_seen_build") private var tourSeenBuild = ""
+    private var appBuild: String { Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "" }
+    private var tourSeen: Bool { tourSeenBuild == appBuild }
+    @AppStorage("dumpster_tip_day") private var tipDay = ""
+    @State private var showTip = false
     /// Blocking first-run flow state: nil = not decided yet, else (has username).
     @State private var onboardingHasUsername: Bool?
     @State private var showFirstRun = false
@@ -210,6 +214,7 @@ struct ContentView: View {
                 Button("OK", role: .cancel) {}
             }
         } message: { outcome in Text(outcome.message) }
+        .modifier(DailyTipAlert(isPresented: $showTip, onReturn: showTipIfDue))
         .alert("Time to post", isPresented: Binding(
             get: { handoff.dueDumpID != nil && allDumps.contains { $0.id == handoff.dueDumpID } },
             set: { if !$0 { handoff.dueDumpID = nil } })) {
@@ -225,7 +230,10 @@ struct ContentView: View {
             AISuggestView(isPresented: $appState.showAISuggest, appState: appState)
         }
         .onChange(of: appState.showOnboarding) { _, showing in
-            if !showing { tourSeen = true }
+            guard !showing else { return }
+            tourSeenBuild = appBuild
+            tipDay = SocialLogic.localDay()             // the tour is today's lesson
+            Task { await TipScheduler.schedule() }      // asks to send the daily tip
         }
     }
 
@@ -254,7 +262,15 @@ struct ContentView: View {
 
     /// Everyone sees the tour once on this phone, signed in or not.
     private func startTourIfNew() {
-        if !tourSeen && !tourAfterAutoGen { appState.showOnboarding = true }
+        if !tourSeen && !tourAfterAutoGen { appState.showOnboarding = true } else { showTipIfDue() }
+    }
+
+    /// One tip per day on open; the notifications cover days the app isn't opened.
+    private func showTipIfDue() {
+        guard tourSeen, !showFirstRun, !appState.showOnboarding, tipDay != SocialLogic.localDay() else { return }
+        tipDay = SocialLogic.localDay()
+        showTip = true
+        Task { await TipScheduler.schedule() }
     }
 
     /// Web: save taste, start Auto Gen or an empty dump, stamp onboarding_completed_at, claim referral, then the tour.
@@ -283,6 +299,22 @@ struct ContentView: View {
         return Capsule()
             .fill(Color.black)
             .frame(width: pillW, height: pillH)
+    }
+}
+
+/// Kept out of ContentView's body, which is already at the compiler's limit.
+private struct DailyTipAlert: ViewModifier {
+    @Binding var isPresented: Bool
+    let onReturn: () -> Void
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        let tip = DailyTips.today()
+        content
+            .onChange(of: scenePhase) { _, phase in if phase == .active { onReturn() } }
+            .alert("Tip of the day", isPresented: $isPresented) { Button("Got it", role: .cancel) {} } message: {
+                Text(tip.title + "\n" + tip.body)
+            }
     }
 }
 

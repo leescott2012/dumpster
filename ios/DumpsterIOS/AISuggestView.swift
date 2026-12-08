@@ -577,7 +577,7 @@ struct AISuggestView: View {
 
     @MainActor
     private func serverClusters(loaded: [(UIImage, URL)], map: [String: String]) async -> [PhotoCluster]? {
-        guard LLMService.ServerAI.isAvailable, CreditManager.shared.balance >= CreditManager.Cost.aiSuggest else { return nil }
+        guard LLMService.ServerAI.isAvailable, CreditManager.shared.canAfford(CreditManager.Cost.aiSuggest) else { return nil }
         await refundRejected()   // regenerating = rejecting the previous dump
         let byId = Dictionary(allPhotos.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var analyzed: [String: AnalyzedPhoto] = [:]

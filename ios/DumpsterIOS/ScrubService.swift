@@ -22,7 +22,7 @@ final class ScrubService {
 
     /// Free Pro users get this many scrubs per rolling 30 days.
     /// (Each scrub costs ~$0.05 Apify + a Claude call. Cap protects revenue.)
-    static let monthlyScrubLimit = 10
+    static let monthlyScrubLimit = Features.beta ? 1000 : 10
 
     // MARK: - Response
 
@@ -161,6 +161,7 @@ final class ScrubService {
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(jwt)", forHTTPHeaderField: "Authorization")
+        req.markBeta()
         req.httpBody = try JSONSerialization.data(withJSONObject: [
             "profileURL": profileURL,
             "resultsLimit": resultsLimit
@@ -310,6 +311,7 @@ final class LabelService {
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(jwt)", forHTTPHeaderField: "Authorization")
+        req.markBeta()
         var body: [String: Any] = ["photos": batch]
         if auto { body["auto"] = true }
         if audit { body["audit"] = true }

@@ -89,7 +89,7 @@ final class CreditManager: ObservableObject {
     // The profiles table only lets the client write onboarding/avatar fields, so
     // credits are NEVER written from here — we only read them.
 
-    func canAfford(_ cost: Int) -> Bool { balance >= cost }
+    func canAfford(_ cost: Int) -> Bool { Features.beta || balance >= cost }
 
     /// Re-read the balance from the server.
     func refresh() {

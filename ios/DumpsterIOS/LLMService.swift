@@ -962,6 +962,7 @@ final class LLMService: ObservableObject {
             req.timeoutInterval = timeout
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.setValue("Bearer \(jwt)", forHTTPHeaderField: "Authorization")
+            req.markBeta()
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
             let data: Data, response: URLResponse
             do {

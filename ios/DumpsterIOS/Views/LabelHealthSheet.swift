@@ -22,7 +22,7 @@ struct ScanButton: View {
 
     private var scannable: Int { LabelHealthManager.snapshot(photos).filter { !$0.isVideo }.count }
     private var cost: Int { CreditManager.Cost.scan(photoCount: scannable) }
-    private var canPay: Bool { credits.balance >= cost }
+    private var canPay: Bool { credits.canAfford(cost) }
 
     var body: some View {
         Button {

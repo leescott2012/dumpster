@@ -228,12 +228,75 @@ struct FriendsView: View {
     @EnvironmentObject var appState: AppState
     @State private var thread: SocialProfile?
     @State private var profileOf: SocialProfile?
-    @State private var addName = ""
+    @State private var query = ""
+    @State private var results: [SocialProfile] = []
+    @State private var fuzzy = false
+    @State private var searched = ""          // the query `results` belong to
+    @State private var sentTo: Set<String> = []
     @State private var addError: String?
+
+    private var term: String {
+        String(query.trimmingCharacters(in: .whitespaces).drop { $0 == "@" })
+    }
+
+    private func search() async {
+        let q = term
+        addError = nil
+        guard !q.isEmpty else { results = []; searched = ""; return }
+        try? await Task.sleep(nanoseconds: 200_000_000)   // wait for typing to pause
+        if Task.isCancelled { return }
+        do {
+            let found = try await social.searchUsers(q)
+            if Task.isCancelled { return }
+            results = found.results; fuzzy = found.fuzzy; searched = q
+        } catch {
+            if !Task.isCancelled { results = []; searched = ""; addError = error.localizedDescription }
+        }
+    }
+
+    private var searchSection: some View {
+        Section {
+            TextField("Search by username", text: $query)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .foregroundColor(.white)
+            if !searched.isEmpty && searched == term {
+                if results.isEmpty {
+                    Text("No one found for @\(searched). Check the spelling — try fewer letters.")
+                        .font(.system(size: 12)).foregroundColor(.white.opacity(0.5))
+                } else if fuzzy {
+                    Text("No exact match for @\(searched) — did you mean:")
+                        .font(.system(size: 11)).foregroundColor(.white.opacity(0.5))
+                }
+            }
+            ForEach(results) { p in
+                let already = sentTo.contains(p.id) || social.friends.contains { $0.other.id == p.id }
+                HStack(spacing: 10) {
+                    AvatarView(icon: p.avatarIcon, colorHex: p.avatarColor, initial: p.initial, size: 32)
+                    Text(p.handle).foregroundColor(.white)
+                    Spacer()
+                    Button(already ? "Sent" : "Add") { add(p) }
+                        .disabled(already)
+                        .foregroundColor(already ? .white.opacity(0.4) : appState.accentColor)
+                        .buttonStyle(.borderless)
+                }
+            }
+            if let addError { Text(addError).font(.system(size: 11.5)).foregroundColor(.red.opacity(0.9)) }
+        }
+    }
+
+    private func add(_ p: SocialProfile) {
+        guard let name = p.username else { return }
+        sentTo.insert(p.id)
+        Task {
+            do { try await social.addFriend(username: name); addError = nil }
+            catch { sentTo.remove(p.id); addError = error.localizedDescription }
+        }
+    }
 
     var body: some View {
         NavigationStack {
             List {
+                searchSection
                 let incoming = social.friends.filter { $0.status == "pending" && $0.incoming }
                 if !incoming.isEmpty {
                     Section("Requests") {
@@ -277,7 +340,7 @@ struct FriendsView: View {
                 Section("Friends") {
                     let accepted = social.friends.filter { $0.status == "accepted" }
                     if accepted.isEmpty {
-                        Text("No friends yet. Add one by username.").font(.system(size: 12)).foregroundColor(.white.opacity(0.5))
+                        Text("No friends yet — search above to find people.").font(.system(size: 12)).foregroundColor(.white.opacity(0.5))
                     }
                     ForEach(accepted) { f in
                         HStack(spacing: 12) {
@@ -300,20 +363,6 @@ struct FriendsView: View {
                             .accessibilityLabel("Message \(f.other.handle)")
                         }
                     }
-                    HStack {
-                        TextField("Add a friend by username", text: $addName)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .foregroundColor(.white)
-                        Button("Add") {
-                            Task {
-                                do { try await social.addFriend(username: addName); addName = ""; addError = nil }
-                                catch { addError = error.localizedDescription }
-                            }
-                        }
-                        .disabled(addName.trimmingCharacters(in: .whitespaces).isEmpty)
-                        .foregroundColor(appState.accentColor).buttonStyle(.borderless)
-                    }
-                    if let addError { Text(addError).font(.system(size: 11.5)).foregroundColor(.red.opacity(0.9)) }
                 }
             }
             .scrollContentBackground(.hidden)
@@ -323,6 +372,7 @@ struct FriendsView: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { isPresented = false }.foregroundColor(appState.accentColor) } }
             .navigationDestination(item: $thread) { p in DMThreadView(other: p).environmentObject(appState) }
             .sheet(item: $profileOf) { p in FriendProfileSheet(person: p).environmentObject(appState) }
+            .task(id: query) { await search() }
         }
         .preferredColorScheme(.dark)
         .task {

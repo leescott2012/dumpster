@@ -299,6 +299,16 @@ final class SocialStore: ObservableObject {
         await loadFriends()
     }
 
+    /// Part of a username is enough; `fuzzy` means these are close spellings, not matches.
+    func searchUsers(_ q: String) async throws -> (results: [SocialProfile], fuzzy: Bool) {
+        let j = try await call("GET", "connections", query: ["mode": "search", "q": q])
+        let found = (j["results"] as? [[String: Any]] ?? []).compactMap { o -> SocialProfile? in
+            guard let id = o["id"] as? String else { return nil }
+            return SocialProfile(id: id, username: o["username"] as? String, avatarColor: o["avatar_color"] as? String, avatarIcon: o["avatar_icon"] as? String)
+        }
+        return (found, j["fuzzy"] as? Bool ?? false)
+    }
+
     func addFriend(username: String) async throws {
         let name = username.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "@", with: "")
         _ = try await call("POST", "connections", body: ["username": name])

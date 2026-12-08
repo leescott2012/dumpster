@@ -522,56 +522,124 @@ struct DMThreadView: View {
 // MARK: - Public / Private row for the dump options sheet. Mirrors web DumpActionSheet's toggle row:
 // optimistic flip, reverted if the server refuses. Self-contained so DumpMenuSheet only needs one line.
 
-/// Nothing is uploaded from iOS, so only a dump that is already in the account (made on the
-/// website) can be switched. Friends see the account's copy. A dump made here stays private:
-/// the server has no add-only way to upload one (/api/workspace replaces the whole library).
+/// Friends see the account's copy. A dump made here is uploaded first (photos only, after a
+/// confirmation); "Save to my account" does the same upload and leaves it private.
 struct DumpPublicToggleRow: View {
     let dump: PhotoDump
 
+    @ObservedObject private var auth = AuthManager.shared
+    @State private var checked = false
     @State private var inAccount = false
     @State private var busy = false
     @State private var confirm = false
+    @State private var progress: String?
+    @State private var note: String?
     @State private var error: String?
 
     private var isPublic: Bool { inAccount && dump.isPublic }
+    private var signedIn: Bool { auth.userId != nil }
+
+    private var status: String {
+        error ?? progress ?? note ?? (!inAccount ? "Stays on this device" : isPublic ? "Visible to your connections" : "Only you can see this")
+    }
 
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: isPublic ? "globe" : "lock")
-                .font(.system(size: 16))
-                .foregroundColor(isPublic ? .green : .white)
-                .frame(width: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(isPublic ? "Public" : "Private").font(.system(size: 16)).foregroundColor(.white)
-                Text(error ?? (!inAccount ? "Stays on this device" : isPublic ? "Visible to your connections" : "Only you can see this"))
-                    .font(.system(size: 12)).foregroundColor(error == nil ? .white.opacity(0.5) : .red)
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                Image(systemName: isPublic ? "globe" : "lock")
+                    .font(.system(size: 16))
+                    .foregroundColor(isPublic ? .green : .white)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(isPublic ? "Public" : "Private").font(.system(size: 16)).foregroundColor(.white)
+                    Text(status)
+                        .font(.system(size: 12)).foregroundColor(error == nil ? .white.opacity(0.5) : .red)
+                }
+                Spacer()
+                if busy { ProgressView().tint(.white) }
+                if Features.social && signedIn && checked {
+                    Toggle("Public", isOn: Binding(get: { isPublic }, set: { on in
+                        if on { confirm = true } else { set(false) }
+                    }))
+                    .labelsHidden()
+                    .disabled(busy)
+                }
             }
-            Spacer()
-            if inAccount {
-                Toggle("Public", isOn: Binding(get: { dump.isPublic }, set: { on in
-                    if on { confirm = true } else { set(false) }
-                }))
-                .labelsHidden()
+            .padding(.horizontal, 24).padding(.vertical, 12)
+
+            if signedIn && checked && !inAccount {
+                Button { save(thenPublic: false) } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "icloud.and.arrow.up").font(.system(size: 16)).frame(width: 24)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Save to my account").font(.system(size: 16))
+                            Text("Uploads its photos. Videos stay on this iPhone.")
+                                .font(.system(size: 12)).foregroundColor(.white.opacity(0.5))
+                        }
+                        Spacer()
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 24).padding(.vertical, 12)
+                }
                 .disabled(busy)
             }
         }
-        .padding(.horizontal, 24).padding(.vertical, 12)
+        .interactiveDismissDisabled(busy)   // keeps progress and errors on screen
         .task {
-            guard Features.social, let current = await SocialStore.shared.cloudVisibility(dumpId: dump.id) else { return }
-            dump.isPublic = current
-            inAccount = true
+            if let current = await SocialStore.shared.cloudVisibility(dumpId: dump.id) {
+                dump.isPublic = current
+                inAccount = true
+            }
+            checked = true
         }
         .alert("Make this dump public?", isPresented: $confirm) {
-            Button("Make public") { set(true) }
+            Button(inAccount ? "Make public" : "Upload and make public") {
+                if inAccount { set(true) } else { save(thenPublic: true) }
+            }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Your connections will see the copy saved in your Dumpstr account. Changes made only on this iPhone are not uploaded, so they won't show.")
+            Text(inAccount
+                 ? "Your connections will see the copy saved in your Dumpstr account. Changes made only on this iPhone are not uploaded, so they won't show."
+                 : "Its photos will be uploaded to your Dumpstr account and your connections will be able to see them. Location and camera details are removed. Videos stay on this iPhone. Deleting it here later won't delete the account copy.")
+        }
+    }
+
+    private func save(thenPublic: Bool) {
+        guard let userId = auth.userId else { return }
+        busy = true
+        error = nil
+        note = nil
+        progress = "Uploading…"
+        Task {
+            do {
+                let existed = try await CloudLibrary.upload(dump, userId: userId) { n, of in
+                    progress = "Uploading photo \(n) of \(of)…"
+                }
+                inAccount = true
+                progress = nil
+                if existed {
+                    // The account copy may differ from this one, so don't publish it unasked.
+                    note = thenPublic ? "Already in your account. Switch again to share that copy." : "Already in your account"
+                    busy = false
+                } else if thenPublic && dump.modelContext != nil {
+                    set(true)
+                } else {
+                    dump.isPublic = false
+                    note = "Saved to your account. Only you can see it."
+                    busy = false
+                }
+            } catch {
+                progress = nil
+                self.error = error.localizedDescription
+                busy = false
+            }
         }
     }
 
     private func set(_ on: Bool) {
         busy = true
         error = nil
+        note = nil
         dump.isPublic = on
         Task {
             do { try await SocialStore.shared.setDumpPublic(dumpId: dump.id, isPublic: on) }

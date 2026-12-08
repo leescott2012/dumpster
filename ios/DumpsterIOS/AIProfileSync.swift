@@ -9,7 +9,7 @@ import UIKit
 // so the user's AI knowledge persists across iOS devices (and web).
 //
 // What syncs:    taste_profile, ai_rules, caption_pool
-// What does NOT: workspace state. Photos + dumps are download-only: CloudLibrary, at the end of this file.
+// What does NOT: workspace state. Photos + dumps: CloudLibrary, at the end of this file.
 //
 // Merge semantics (must match web exactly):
 // - Scalars (taste_profile, ai_rules): cloud wins if non-empty, else keep local.
@@ -537,19 +537,72 @@ final class Library: ObservableObject {
     }
 }
 
-// MARK: - Cloud library (download only)
+// MARK: - Cloud library
 
-/// Brings the account's website photos and dumps onto this iPhone.
-/// Nothing made on the phone is uploaded, so the website copy can't be damaged.
-/// Videos are never in the cloud, so none come down.
+/// Brings the account's website photos and dumps onto this iPhone, and adds one dump to the
+/// account when the user asks. Uploads only ever add, so the website copy can't be damaged.
+/// Videos are never in the cloud: none come down and none go up.
 @MainActor
 enum CloudLibrary {
-    private static let idsKey = "cloud_pulled_ids"   // photo + dump ids already downloaded
-    private static var running = false
+    private static let idsKey = "cloud_pulled_ids"   // photo + dump ids already on this iPhone
+    private static var running = false   // one pull or upload at a time: both rewrite idsKey
 
     private struct PhotoRow: Decodable { let id: String; let url: String; let category: String?; let label: String? }
     private struct DumpRow: Decodable { let id: String; let title: String? }
     private struct LinkRow: Decodable { let dump_id: String; let photo_id: String; let order: Int? }
+
+    /// The id a photo is uploaded under. A cropped photo gets its own, so sharing it can
+    /// never show the uncropped copy that was uploaded earlier.
+    private static func uploadId(_ p: DumpPhoto) -> String {
+        p.originalPath == nil ? p.id : SocialStore.cloudDumpId(p.id + "|" + p.localPath)
+    }
+
+    /// Adds one dump (title, photos, order) to the account. Safe to repeat: the server keeps
+    /// what is already there. True when the account already had this dump, left unchanged.
+    static func upload(_ dump: PhotoDump, userId: String, progress: (Int, Int) -> Void) async throws -> Bool {
+        guard let context = dump.modelContext else { throw SocialError(message: "This dump is gone.") }
+        let byId = Dictionary(try context.fetch(FetchDescriptor<DumpPhoto>()).map { ($0.id, $0) },
+                              uniquingKeysWith: { a, _ in a })
+        // Videos are VideoItems, never DumpPhotos, so they drop out here. Everything is read
+        // before the first await: the library can be swapped while an upload runs.
+        let items = dump.photoIDs.compactMap { byId[$0] }
+            .filter { !VideoStore.isVideoPath($0.localPath) }
+            .map { (id: uploadId($0), path: $0.localPath, category: $0.category.capitalized, label: $0.labels.first ?? "") }
+        let dumpId = dump.id, title = dump.title
+        guard !items.isEmpty else { throw SocialError(message: "No photos to upload. Videos stay on this iPhone.") }
+        guard items.count <= 20 else { throw SocialError(message: "A dump can upload up to 20 photos.") }
+
+        while running { try await Task.sleep(for: .milliseconds(300)) }
+        running = true
+        defer { running = false }
+
+        func send(_ body: [String: Any], cloudId: String) async throws -> [String: Any] {
+            await AuthManager.shared.refreshIfStale()
+            guard AuthManager.shared.userId == userId else { throw SocialError(message: "Sign in required.") }
+            let reply = try await SocialStore.shared.dumpUpload(body)
+            // Marked as already here, so the next pull doesn't download a second copy.
+            if AuthManager.shared.userId == userId {
+                let ids = Set(UserDefaults.standard.stringArray(forKey: idsKey) ?? []).union([cloudId])
+                UserDefaults.standard.set(Array(ids), forKey: idsKey)
+            }
+            return reply
+        }
+
+        for (i, item) in items.enumerated() {
+            progress(i + 1, items.count)
+            // Re-encoded from pixels only: no location, camera or other metadata leaves the phone.
+            let jpeg = await Task.detached {
+                LabelService.jpegDataURL(relativePath: item.path, maxDim: 2048, quality: 0.85)
+            }.value
+            guard let jpeg else { throw SocialError(message: "Photo \(i + 1) couldn't be read.") }
+            _ = try await send(["action": "photo", "photoId": item.id, "dataUrl": jpeg,
+                                "category": item.category, "label": item.label],
+                               cloudId: SocialStore.cloudDumpId(item.id))
+        }
+        let reply = try await send(["action": "dump", "dumpId": dumpId, "title": title, "photoIds": items.map(\.id)],
+                                   cloudId: SocialStore.cloudDumpId(dumpId))
+        return reply["alreadySaved"] as? Bool ?? false
+    }
 
     static func pull(userId: String, context: ModelContext) async {
         // Wait for an earlier pull (account switched mid-download) instead of dropping this one.
@@ -594,6 +647,9 @@ enum CloudLibrary {
             let links: [LinkRow] = try await rows("dump_photos?select=dump_id,photo_id,order&dump_id=in.(\(list))", jwt: jwt)
             guard AuthManager.shared.userId == userId else { return }
             let existing = try context.fetch(FetchDescriptor<PhotoDump>())
+            // A website dump can reuse a photo uploaded from here, which has a different id locally.
+            let uploaded = Dictionary(try context.fetch(FetchDescriptor<DumpPhoto>())
+                .map { (SocialStore.cloudDumpId(uploadId($0)), $0.id) }, uniquingKeysWith: { a, _ in a })
             var num = existing.map(\.num).max() ?? 0
             for row in wanted where !existing.contains(where: { $0.id == row.id }) {
                 let ids = links.filter { $0.dump_id == row.id }
@@ -603,7 +659,7 @@ enum CloudLibrary {
                 guard ids.allSatisfy({ local.contains($0) || pulled.contains($0) }) else { continue }
                 num += 1
                 context.insert(PhotoDump(id: row.id, num: num, title: row.title ?? "Untitled Dump",
-                                         photoIDs: ids.filter { local.contains($0) }))
+                                         photoIDs: ids.compactMap { local.contains($0) ? $0 : uploaded[$0] }))
                 pulled.insert(row.id)
             }
             try context.save()

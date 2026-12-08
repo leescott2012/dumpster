@@ -165,6 +165,10 @@ struct VideoPoolView: View {
             .stroke(Theme.border2(appState.colorMode, cs), lineWidth: 1))
         .contentShape(Rectangle())
         .onTapGesture { openVideo = v }
+        .onDrag {   // drag onto a dump
+            appState.draggingItemId = v.id
+            return NSItemProvider(object: v.id as NSString)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(v.name), \(fmtTime(v.shownLength))\(v.isTrimmed ? ", trimmed" : "")")
         .accessibilityAddTraits(.isButton)

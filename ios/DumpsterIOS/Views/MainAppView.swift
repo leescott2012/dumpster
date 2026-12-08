@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UniformTypeIdentifiers
 
 /// New native top-level view. Replaces `DumpsterWebView` in Phase 6.
 ///
@@ -509,6 +510,9 @@ struct MainAppView: View {
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
+        // Dragging a slide down onto the pool takes it out of its dump.
+        .onDrop(of: [UTType.plainText], delegate: DumpDropDelegate(
+            dump: nil, appState: appState, modelContext: modelContext))
         .simultaneousGesture(
             DragGesture(minimumDistance: 20)
                 .onEnded { value in

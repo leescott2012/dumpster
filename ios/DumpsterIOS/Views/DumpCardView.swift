@@ -2,34 +2,49 @@ import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
 
-// MARK: - Drop delegate for reordering photos within a dump
+// MARK: - Drag and drop (reorder, move between dumps, back to the pool)
 
-struct DumpPhotoDropDelegate: DropDelegate {
-    let targetId: String
-    let dump: PhotoDump
-    @Binding var draggingId: String?
+/// Drop target for a dump's slide, a dump card (`targetId` nil) or the pool (`dump` nil).
+struct DumpDropDelegate: DropDelegate {
+    let dump: PhotoDump?
+    var targetId: String? = nil
+    let appState: AppState
     let modelContext: ModelContext
 
+    func validateDrop(info: DropInfo) -> Bool { appState.draggingItemId != nil }
+
+    /// Live reorder while dragging inside one dump. Moves between dumps wait for the drop.
     func dropEntered(info: DropInfo) {
-        guard let from = draggingId,
-              from != targetId,
+        guard let dump, let targetId,
+              let from = appState.draggingItemId, from != targetId,
               let fromIdx = dump.photoIDs.firstIndex(of: from),
-              let toIdx   = dump.photoIDs.firstIndex(of: targetId) else { return }
+              let toIdx = dump.photoIDs.firstIndex(of: targetId) else { return }
         HapticManager.shared.playTick()
         withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-            dump.photoIDs.move(
-                fromOffsets: IndexSet(integer: fromIdx),
-                toOffset: toIdx > fromIdx ? toIdx + 1 : toIdx
-            )
+            dump.photoIDs.move(fromOffsets: IndexSet(integer: fromIdx),
+                               toOffset: toIdx > fromIdx ? toIdx + 1 : toIdx)
         }
     }
 
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
 
     func performDrop(info: DropInfo) -> Bool {
-        draggingId = nil
+        guard let id = appState.draggingItemId else { return false }
+        appState.draggingItemId = nil
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
+            if let dump, !dump.photoIDs.contains(id) {
+                guard dump.photoIDs.count < 20 else { return }   // full: leave it where it was
+                let at = targetId.flatMap { dump.photoIDs.firstIndex(of: $0) } ?? dump.photoIDs.count
+                dump.photoIDs.insert(id, at: at)
+            }
+            // A slide lives in one place: take it out of every other dump.
+            if dump?.photoIDs.contains(id) ?? true {
+                for other in (try? modelContext.fetch(FetchDescriptor<PhotoDump>())) ?? []
+                where other.id != dump?.id && other.photoIDs.contains(id) {
+                    other.photoIDs.removeAll { $0 == id }
+                }
+            }
+        }
         HapticManager.shared.playDrop()
         try? modelContext.save()
         return true
@@ -58,7 +73,6 @@ struct DumpCardView: View {
     @State private var showChatSheet = false
     @State private var show3DPreview = false
     @State private var showReminder = false
-    @State private var draggingPhotoId: String? = nil
     @State private var highlightedPhotoId: String? = nil
     @State private var recyclePhoto: DumpPhoto? = nil
     @State private var showVideoPicker = false
@@ -97,6 +111,9 @@ struct DumpCardView: View {
                     lineWidth: isActive ? 2 : 1
                 )
         )
+        // Drop anywhere else on the card to add to the end of this dump.
+        .onDrop(of: [UTType.plainText], delegate: DumpDropDelegate(
+            dump: dump, appState: appState, modelContext: modelContext))
         .padding(.horizontal, 12)
         .onChange(of: appState.lightboxPhotoId) { _, newValue in
             if newValue != nil { highlightedPhotoId = nil }
@@ -303,19 +320,11 @@ struct DumpCardView: View {
                 ForEach(slides) { slide in
                     slideCard(slide)
                         .onDrag {
-                            draggingPhotoId = slide.id
+                            appState.draggingItemId = slide.id
                             return NSItemProvider(object: slide.id as NSString)
                         }
-                        .onDrop(
-                            of: [UTType.plainText],
-                            delegate: DumpPhotoDropDelegate(
-                                targetId: slide.id,
-                                dump: dump,
-                                draggingId: $draggingPhotoId,
-                                modelContext: modelContext
-                            )
-                        )
-                        .opacity(draggingPhotoId == slide.id ? 0.5 : 1.0)
+                        .onDrop(of: [UTType.plainText], delegate: DumpDropDelegate(
+                            dump: dump, targetId: slide.id, appState: appState, modelContext: modelContext))
                 }
                 if slides.count < 20 {
                     if slides.isEmpty {

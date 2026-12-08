@@ -39,6 +39,8 @@ final class AppState: ObservableObject {
     @Published var lightboxPhotoId: String?
     @Published var cropPhotoId: String?
     @Published var addingToDumpId: String?
+    /// Photo/video being dragged between the pool and dumps. Not published: only drop delegates read it.
+    var draggingItemId: String?
     /// Bumped whenever a dump export/share completes — ConfettiView observes this.
     @Published var confettiTrigger: Int = 0
     @Published var activePoolTab: PoolTab = .photos

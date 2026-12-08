@@ -483,6 +483,10 @@ struct PhotoPoolView: View {
                         try? modelContext.save()
                     }
                 )
+                .onDrag {   // drag onto a dump
+                    appState.draggingItemId = photo.id
+                    return NSItemProvider(object: photo.id as NSString)
+                }
                 .overlay(
                     Group {
                         // PhotoCardView already renders its own centered

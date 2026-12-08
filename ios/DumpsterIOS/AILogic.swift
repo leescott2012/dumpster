@@ -16,6 +16,21 @@ enum AILogic {
         return exp - now.timeIntervalSince1970
     }
 
+    /// Auto Gen: spread device-only videos through a finished dump (web mixVideos). About one per
+    /// four photos, never past 20 slides. Runs after the AI call, so no video reaches the server.
+    static func mixVideos(_ photos: [String], _ videos: [String]) -> [String] {
+        let n = min(videos.count, max(1, Int((Double(photos.count) / 4).rounded())), max(0, 20 - photos.count))
+        guard n > 0, !photos.isEmpty else { return photos }
+        let gap = Int((Double(photos.count) / Double(n + 1)).rounded(.up))
+        var out: [String] = []
+        var v = 0
+        for (i, id) in photos.enumerated() {
+            out.append(id)
+            if v < n, (i + 1) % gap == 0, i + 1 < photos.count { out.append(videos[v]); v += 1 }
+        }
+        return out + videos[v..<n]
+    }
+
     enum Edit {
         case reorder([String])
         case swapIn(String, at: Int?)

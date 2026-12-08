@@ -319,10 +319,13 @@ final class ReferralManager: ObservableObject {
     /// Call when the invited user finishes setup. Marks onboarding complete (server requires it), then claims.
     func claimAfterOnboarding() async {
         guard let uid = AuthManager.shared.userId, let jwt = AuthManager.shared.jwt else { return }
-        try? await SupabaseClient.shared.upsert(
-            table: "profiles",
-            body: ["id": uid, "onboarding_completed_at": ISO8601DateFormatter().string(from: Date())],
-            jwt: jwt)
+        if let url = URL(string: "\(SupabaseClient.url)/rest/v1/profiles?id=eq.\(uid)") {
+            var patch = URLRequest(url: url)
+            patch.httpMethod = "PATCH"
+            SupabaseClient.shared.authHeaders(jwt: jwt).forEach { patch.setValue($1, forHTTPHeaderField: $0) }
+            patch.httpBody = try? JSONSerialization.data(withJSONObject: ["onboarding_completed_at": ISO8601DateFormatter().string(from: Date())])
+            _ = try? await URLSession.shared.data(for: patch)
+        }
         guard let code = UserDefaults.standard.string(forKey: key),
               let url = URL(string: "\(Self.webBase)/api/referral-claim") else { return }
         var req = URLRequest(url: url)

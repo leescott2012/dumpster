@@ -98,7 +98,7 @@ struct ContentView: View {
     @StateObject private var undoManager = DumpsterUndoManager()
 
     @State private var isExpanded = false
-    @AppStorage("dumpster_onboardingDone") private var onboardingDone = false
+    @AppStorage("dumpster_tour_seen_v2") private var tourSeen = false
     /// Blocking first-run flow state: nil = not decided yet, else (has username).
     @State private var onboardingHasUsername: Bool?
     @State private var showFirstRun = false
@@ -225,7 +225,7 @@ struct ContentView: View {
             AISuggestView(isPresented: $appState.showAISuggest, appState: appState)
         }
         .onChange(of: appState.showOnboarding) { _, showing in
-            if !showing { onboardingDone = true }
+            if !showing { tourSeen = true }
         }
     }
 
@@ -244,12 +244,17 @@ struct ContentView: View {
 
     /// Show the flow for a signed-in user whose profile has no onboarding_completed_at.
     private func decideFirstRun() async {
-        guard let uid = auth.userId else { showFirstRun = false; return }
-        if UserDefaults.standard.bool(forKey: doneKey(uid)) { return }   // already finished on this device
+        guard let uid = auth.userId else { showFirstRun = false; startTourIfNew(); return }
+        if UserDefaults.standard.bool(forKey: doneKey(uid)) { startTourIfNew(); return }   // setup already finished here
         guard let p = await OnboardingGate.load() else { return }        // can't tell: never trap the user
-        if p.completed { UserDefaults.standard.set(true, forKey: doneKey(uid)); return }
+        if p.completed { UserDefaults.standard.set(true, forKey: doneKey(uid)); startTourIfNew(); return }
         onboardingHasUsername = p.hasUsername
         withAnimation { showFirstRun = true }
+    }
+
+    /// Everyone sees the tour once on this phone, signed in or not.
+    private func startTourIfNew() {
+        if !tourSeen && !tourAfterAutoGen { appState.showOnboarding = true }
     }
 
     /// Web: save taste, start Auto Gen or an empty dump, stamp onboarding_completed_at, claim referral, then the tour.
@@ -259,7 +264,7 @@ struct ContentView: View {
         Task { await ReferralManager.shared.claimAfterOnboarding() }   // sets profiles.onboarding_completed_at, then claims
         withAnimation { showFirstRun = false }
         if useAI {
-            tourAfterAutoGen = true
+            tourAfterAutoGen = !tourSeen
             appState.showAISuggest = true
         } else {
             let nextNum = (allDumps.map { $0.num }.max() ?? 0) + 1
@@ -267,7 +272,7 @@ struct ContentView: View {
             modelContext.insert(dump)
             try? modelContext.save()
             appState.activeDumpId = dump.id
-            appState.showOnboarding = true
+            startTourIfNew()
         }
     }
 

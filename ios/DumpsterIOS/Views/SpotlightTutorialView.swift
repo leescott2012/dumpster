@@ -9,6 +9,19 @@ import SwiftUI
 enum TourTarget: String {
     case menuButton, cabinetAI, scrub, dumpStyles, cabinetBack, cabinetClose
     case dumpMenu, photoCard, photoDots, autoGen, newDump, pool, friends, yourStyle, credits
+    case addPhotos, bell, settings, bug
+
+    /// Where the home screen must scroll so this control is visible (nil = already on screen).
+    var scrollID: String? {
+        switch self {
+        case .pool: return "poolTop"
+        case .addPhotos: return "tourAddPhotos"
+        case .autoGen, .newDump: return "tourNewDump"
+        case .photoCard, .photoDots, .dumpMenu: return "tourDumps"
+        case .menuButton, .friends, .bell, .settings, .credits: return "tourTop"
+        default: return nil
+        }
+    }
 }
 
 struct TourAnchorKey: PreferenceKey {
@@ -36,6 +49,7 @@ extension View {
 // MARK: - Steps
 
 private struct TourStep {
+    var chapter = ""
     /// nil = info-only step (no real control to ring on iOS, e.g. inside a sheet): card + Next.
     let target: TourTarget?
     let title: String
@@ -59,28 +73,65 @@ struct SpotlightTutorialView: View {
 
     private let gold = Color(red: 0.784, green: 0.663, blue: 0.431)
 
-    // Web's 16 steps plus the iOS-only "Back".
-    // "Friends" sits after "Close the menu": on iOS the Friends button is in the home header, not the menu.
-    private let steps: [TourStep] = [
-        TourStep(target: .menuButton, title: "Menu", body: "Everything lives in the menu. Tap it.", swallow: false),
-        TourStep(target: .cabinetAI, title: "AI Tools", body: "Your AI helpers live here. Tap to open.", swallow: false),
-        TourStep(target: .yourStyle, title: "Your style", body: "Your style profile comes from your Instagram. Tap Build to read it (free). Valet and every dump use it.", swallow: false),
-        TourStep(target: .scrub, title: "Instagram Scrub", body: "Pull photos from any public account. It also saves that account's style as a Dump Style, right below.", swallow: true),
-        TourStep(target: .dumpStyles, title: "Dump Styles", body: "Looks you borrowed from scrubs. Turn one on and every dump comes out that way. Tap to look.", swallow: false),
-        TourStep(target: .cabinetBack, title: "Back", body: "Tap the arrow to head back.", swallow: false),
-        TourStep(target: .cabinetClose, title: "Close the menu", body: "Tap the X to head back.", swallow: false),
-        TourStep(target: .friends, title: "Friends", body: "Find friends, peek at their dumps, leave comments.", swallow: true),
-        TourStep(target: .dumpMenu, title: "Valet", body: "Meet your Valet. Tap the \u{22EF} button on a dump, then pick Valet.", swallow: true),
-        TourStep(target: nil, title: "Valet is your AI assistant", body: "Chat with it to reorder photos, swap shots and set the vibe for this dump. It already knows your style and rules.", swallow: false),
-        TourStep(target: .photoCard, title: "Pick a photo", body: "Tap any photo in a dump. Its \u{22EF} button appears when it's selected.", swallow: false),
-        TourStep(target: .photoDots, title: "Recycle", body: "Now tap the \u{22EF} on the photo to open its menu.", swallow: true),
-        TourStep(target: nil, title: "Recycle swaps a photo", body: "Recycle replaces this photo with a fresh one from your pool of unused photos. Same spot, new shot.", swallow: false),
-        TourStep(target: .autoGen, title: "Auto Gen", body: "One tap builds your best carousel from your pool.", swallow: true),
-        TourStep(target: .newDump, title: "New Dump", body: "Start an empty dump and fill it yourself.", swallow: true),
-        TourStep(target: .pool, title: "The Pool", body: "Your unused photos wait here. Videos and captions have pools too. Tap it.", swallow: false),
-        // Not swallowed: the tap really opens the credits sheet (invite link), then the tour ends. Mirrors web #81.
-        TourStep(target: .credits, title: "Invite a friend", body: "Tap your credits to share your invite link. Earn 10 credits for each friend who finishes setup, enough for a new AI dump.", swallow: false),
-    ].filter { Features.social || $0.target != .friends }
+    /// The app in the order you use it: add, build, edit, post, style, extras.
+    private static let allSteps: [TourStep] = [
+        TourStep(chapter: "ADD PHOTOS", target: .pool, title: "Your Pool",
+                 body: "Everything you add waits down here, in three tabs: Photos, Captions and Videos.", swallow: true),
+        TourStep(chapter: "ADD PHOTOS", target: .addPhotos, title: "Add your photos",
+                 body: "Tap Import Photos (or the + tile) and pick from your phone. 20 or more gives the best results.", swallow: true),
+        TourStep(chapter: "BUILD A DUMP", target: .autoGen, title: "Auto-Generate",
+                 body: "The fastest way: AI picks your best shots and puts them in order. Choose how many, then create.", swallow: true),
+        TourStep(chapter: "BUILD A DUMP", target: .newDump, title: "New Dump",
+                 body: "Or start empty. Fill it with Add More (from your phone), Add Video, or drag photos up from the pool.", swallow: true),
+        TourStep(chapter: "EDIT IT", target: .photoCard, title: "Arrange your shots",
+                 body: "Tap a photo to select it. Press and hold to drag it: reorder, move it to another dump, or send it back to the pool. The first one is your cover.", swallow: false),
+        TourStep(chapter: "EDIT IT", target: .photoDots, title: "Fix one photo",
+                 body: "A selected photo has its own \u{22EF}. Recycle swaps it, Crop reframes it, Find in Photos shows you the original.", swallow: true),
+        TourStep(chapter: "EDIT IT", target: .dumpMenu, title: "Everything for a dump",
+                 body: "This \u{22EF} holds Valet, captions, posting and sharing. Here is what each one does.", swallow: true),
+        TourStep(chapter: "EDIT IT", target: nil, title: "Valet, your assistant",
+                 body: "Dump \u{22EF} \u{203A} Valet. Say what you want, like: put the car shots first.", swallow: false),
+        TourStep(chapter: "EDIT IT", target: nil, title: "Captions",
+                 body: "Dump \u{22EF} \u{203A} Generate Captions. A caption you copy moves to Used in the Captions tab, so you don't repeat yourself.", swallow: false),
+        TourStep(chapter: "POST IT", target: nil, title: "Send to Instagram",
+                 body: "Dump \u{22EF} \u{203A} Send to Instagram. Export / Share saves slides one by one or all at once. Remind me to post sets a nudge.", swallow: false),
+        TourStep(chapter: "POST IT", target: nil, title: "After you post",
+                 body: "Dump \u{22EF} \u{203A} Archive Dump tidies it away without deleting. Public shows it to friends. Save to my account keeps a private copy online.", swallow: false),
+        TourStep(chapter: "YOUR STYLE", target: .menuButton, title: "Menu",
+                 body: "Your style and AI tools live here. Tap it.", swallow: false),
+        TourStep(chapter: "YOUR STYLE", target: .cabinetAI, title: "AI Tools",
+                 body: "Tap to open.", swallow: false),
+        TourStep(chapter: "YOUR STYLE", target: .yourStyle, title: "Your style",
+                 body: "Tap Build to learn your style from your Instagram (free). Valet and every dump use it.", swallow: false),
+        TourStep(chapter: "YOUR STYLE", target: .scrub, title: "Instagram Scrub",
+                 body: "Learn the style of any public account, or add its posts to your pool.", swallow: true),
+        TourStep(chapter: "YOUR STYLE", target: .dumpStyles, title: "Dump Styles",
+                 body: "Styles you saved from scrubs. Turn one on and every new dump comes out that way.", swallow: false),
+        TourStep(chapter: "YOUR STYLE", target: .cabinetBack, title: "Back",
+                 body: "Tap the arrow to head back.", swallow: false),
+        TourStep(chapter: "YOUR STYLE", target: .cabinetClose, title: "Close the menu",
+                 body: "Tap the X to return home.", swallow: false),
+        TourStep(chapter: "AROUND THE APP", target: .friends, title: "Friends",
+                 body: "Find people by username, see their public dumps, comment and message.", swallow: true),
+        TourStep(chapter: "AROUND THE APP", target: .bell, title: "Notifications",
+                 body: "Daily tips and replies land here. Tap a tip to see exactly how to do it.", swallow: true),
+        TourStep(chapter: "AROUND THE APP", target: .settings, title: "Settings",
+                 body: "Your account, sign out, and AI settings.", swallow: true),
+        TourStep(chapter: "AROUND THE APP", target: .credits, title: "Credits and invites",
+                 body: "AI is free while you're testing. Your invite link is in here too.", swallow: true),
+        TourStep(chapter: "AROUND THE APP", target: .bug, title: "Stuck? Tell us",
+                 body: "Tap the bug any time something is broken or confusing.", swallow: true),
+        TourStep(chapter: "YOU'RE SET", target: nil, title: "Start here",
+                 body: "1. Import photos.  2. Tap Auto-Generate.  3. Send to Instagram.\nForgot something? Tap How do I\u{2026}? at the top of the home screen.", swallow: false),
+    ]
+
+    /// Signed out there is no Friends, bell or credits button to point at.
+    private var steps: [TourStep] {
+        Self.allSteps.filter { step in
+            guard let t = step.target, [.friends, .bell, .credits].contains(t) else { return true }
+            return auth.isSignedIn && (Features.social || t != .friends)
+        }
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -117,7 +168,8 @@ struct SpotlightTutorialView: View {
             missing = false
             guard step >= 0 else { return }
             if steps[step].target == nil { missing = true; return }   // info-only step: Next right away
-            if steps[step].target == .pool { appState.scrollToPool = UUID() }
+            if steps[step].target == .addPhotos { appState.activePoolTab = .photos }
+            if let id = steps[step].target?.scrollID { appState.tourScroll = id }
             // Every step gets a Next after a moment: a target can be off screen or ignore the tap.
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             if !Task.isCancelled { missing = true }
@@ -132,7 +184,7 @@ struct SpotlightTutorialView: View {
             VStack(spacing: 16) {
                 Text("Welcome to Dumpstr")
                     .font(.system(size: 24, weight: .heavy)).foregroundColor(.white)
-                Text("A 1-minute tour. Tap the glowing spots to learn by doing.")
+                Text("Here is the whole app, step by step, in about 3 minutes. Replay it any time from Menu \u{203A} About / Help.")
                     .font(.system(size: 14)).foregroundColor(.white.opacity(0.7))
                     .multilineTextAlignment(.center)
                 // Signed out: the account comes first. Signing in leads to setup, then back here.
@@ -210,7 +262,7 @@ struct SpotlightTutorialView: View {
 
     private func card(_ s: TourStep) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("STEP \(step + 1) OF \(steps.count)")
+            Text("\(s.chapter)  \u{00B7}  \(step + 1) OF \(steps.count)")
                 .font(.system(size: 10, weight: .bold)).tracking(1.5).foregroundColor(.white.opacity(0.4))
             Text(s.title).font(.system(size: 17, weight: .heavy)).foregroundColor(.white)
             Text(s.body).font(.system(size: 13)).foregroundColor(.white.opacity(0.7))
@@ -242,8 +294,6 @@ struct SpotlightTutorialView: View {
 
     private func advance() {
         if step >= steps.count - 1 {
-            // Last step ("Invite a friend"): open the credits sheet whether reached by tapping the pill or Next.
-            if AuthManager.shared.isSignedIn { CreditManager.shared.showOutOfCredits = true }
             dismiss()
         } else {
             withAnimation(.easeInOut(duration: 0.2)) { step += 1 }
@@ -300,5 +350,44 @@ private struct TourBobArrow: View {
                 bob = false
                 withAnimation(.easeInOut(duration: 0.5).repeatForever(autoreverses: true)) { bob = true }
             }
+    }
+}
+
+// MARK: - "How do I…?"
+
+private let basicGuides: [(title: String, steps: [String])] = [
+    ("Add photos", ["Scroll to the pool at the bottom of the home screen.", "On the Photos tab, tap Import Photos or the + tile.", "Pick as many as you like."]),
+    ("Make a dump", ["Tap Auto-Generate to have AI build it.", "Or tap New Dump, then Add More or drag photos in from the pool."]),
+    ("Reorder or move photos", ["Press and hold a photo.", "Drag it within the dump, onto another dump, or back to the pool."]),
+    ("Crop a photo", ["Tap the photo, then its \u{22EF}, then Crop.", "Revert to original brings the full photo back."]),
+    ("Post to Instagram", ["Tap \u{22EF} on the dump.", "Choose Send to Instagram, or Export / Share to save the slides."]),
+    ("Share a dump with friends", ["Tap \u{22EF} on the dump.", "Turn on Public. Its photos are uploaded; videos never are."]),
+    ("Hide or bring back a dump", ["Dump \u{22EF}, then Archive Dump.", "Find it under Archived below your dumps."]),
+    ("Delete several photos", ["Go to the Photos tab in the pool.", "Tap Select to Delete, pick them, confirm."]),
+    ("Replay the tour", ["Open the menu at the top right of the home screen.", "Tap About / Help, then Replay the tour."]),
+]
+
+struct HelpView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(basicGuides, id: \.title) { row($0.title, $0.steps) }
+                ForEach(TipGuide.all) { row($0.title, $0.steps) }
+            }
+            .navigationTitle("How do I\u{2026}?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func row(_ title: String, _ steps: [String]) -> some View {
+        DisclosureGroup(title) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                Text("\(i + 1). \(step)").font(.system(size: 14)).foregroundColor(.secondary)
+            }
+        }
     }
 }

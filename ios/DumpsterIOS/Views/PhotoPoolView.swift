@@ -453,6 +453,8 @@ struct PhotoPoolView: View {
                 .clipShape(Capsule())
                 .shadow(color: accent.opacity(0.30), radius: 10, x: 0, y: 4)
             }
+            .tourAnchor(.addPhotos)
+            .id("tourAddPhotos")
             .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
@@ -550,6 +552,8 @@ struct PhotoPoolView: View {
                     .background(cellBg)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
             }
+            .tourAnchor(.addPhotos)
+            .id("tourAddPhotos")
         }
         .padding(.horizontal, 14)
     }

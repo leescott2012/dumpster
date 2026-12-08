@@ -64,6 +64,8 @@ final class AppState: ObservableObject {
 
     // ── Pool scroll trigger ──
     @Published var scrollToPool: UUID? = nil
+    @Published var tourScroll: String? = nil
+    @Published var showHelp = false
 
     // MARK: - Init
 

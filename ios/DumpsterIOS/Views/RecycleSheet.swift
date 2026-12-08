@@ -278,7 +278,8 @@ struct RecycleSheet: View {
 
     @MainActor
     private func aiPick() async {
-        guard !pool.isEmpty, let idx = dump.photoIDs.firstIndex(of: photo.id) else { return }
+        // Position among stills only: videos are never described to the AI.
+        guard !pool.isEmpty, let idx = dumpPhotos.firstIndex(where: { $0.id == photo.id }) else { return }
         phase = .aiLoading
         outOfCredits = false
         do {

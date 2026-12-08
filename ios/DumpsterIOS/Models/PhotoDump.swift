@@ -9,7 +9,10 @@ final class PhotoDump {
     @Attribute(.unique) var id: String
     var num: Int
     var title: String
-    var photoIDs: [String]        // Ordered. Cap at 20 photos per Instagram carousel limit.
+    // Ordered. Cap at 20 per Instagram carousel limit. Holds DumpPhoto ids and, for videos,
+    // VideoItem ids. Videos are never DumpPhotos, so AI/upload code that resolves
+    // photos from these ids cannot see them.
+    var photoIDs: [String]
     var vibeBadge: String?        // nil or "mismatch"
     var liked: Bool
     var isAIGenerated: Bool       // true = created by AUTO-GENERATE
@@ -43,5 +46,26 @@ final class PhotoDump {
         self.rating = rating
         self.archived = archived
         self.createdAt = Date()
+    }
+}
+
+/// One slide of a dump, in carousel order.
+enum DumpSlide: Identifiable {
+    case photo(DumpPhoto)
+    case video(VideoItem)   // device-only, never uploaded
+
+    var id: String {
+        switch self {
+        case .photo(let p): return p.id
+        case .video(let v): return v.id
+        }
+    }
+}
+
+extension PhotoDump {
+    func slides(_ photos: [DumpPhoto], _ videos: [VideoItem]) -> [DumpSlide] {
+        let p = Dictionary(photos.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let v = Dictionary(videos.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return photoIDs.compactMap { id in p[id].map(DumpSlide.photo) ?? v[id].map(DumpSlide.video) }
     }
 }

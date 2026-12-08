@@ -39,6 +39,8 @@ final class AppState: ObservableObject {
     @Published var lightboxPhotoId: String?
     @Published var cropPhotoId: String?
     @Published var addingToDumpId: String?
+    /// Photo/video being dragged between the pool and dumps. Not published: only drop delegates read it.
+    var draggingItemId: String?
     /// Bumped whenever a dump export/share completes — ConfettiView observes this.
     @Published var confettiTrigger: Int = 0
     @Published var activePoolTab: PoolTab = .photos
@@ -241,10 +243,9 @@ struct ContentView: View {
     /// A tapped reminder: gather that dump's photos and caption, then hand off.
     private func sendDueDump(_ id: String?) {
         guard let dump = allDumps.first(where: { $0.id == id }) else { return }
-        let byID = Dictionary(allPhotos.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let photos = dump.photoIDs.compactMap { byID[$0] }
+        let slides = dump.slides(allPhotos, (try? modelContext.fetch(FetchDescriptor<VideoItem>())) ?? [])
         let caption = DumpCaption.forPosting(dumpID: dump.id, in: modelContext)
-        Task { await handoff.send(photos: photos, caption: caption) }
+        Task { await handoff.send(slides: slides, caption: caption) }
     }
 
     // MARK: - First-run onboarding (mirror of web Home.tsx `onboardingOpen`)

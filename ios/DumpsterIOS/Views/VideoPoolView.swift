@@ -11,6 +11,13 @@ struct VideoPoolView: View {
     @Environment(\.colorScheme) private var cs
 
     @Query(sort: \VideoItem.addedAt, order: .reverse) private var videos: [VideoItem]
+    @Query private var dumps: [PhotoDump]
+
+    /// Like photos, a video in a dump leaves the pool until it is removed from the dump.
+    private var poolVideos: [VideoItem] {
+        let used = Set(dumps.flatMap { $0.photoIDs })
+        return videos.filter { !used.contains($0.id) }
+    }
 
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var showFiles = false
@@ -24,11 +31,11 @@ struct VideoPoolView: View {
     var body: some View {
         VStack(spacing: 12) {
             header
-            if videos.isEmpty && !importing {
+            if poolVideos.isEmpty && !importing {
                 emptyState
             } else {
                 LazyVGrid(columns: cols, spacing: 10) {
-                    ForEach(videos) { v in tile(v) }
+                    ForEach(poolVideos) { v in tile(v) }
                 }
                 .padding(.horizontal, 14)
             }
@@ -69,7 +76,7 @@ struct VideoPoolView: View {
             }
             Spacer()
             if importing { ProgressView().tint(Theme.gold) }
-            if !videos.isEmpty { addButtons }
+            if !poolVideos.isEmpty { addButtons }
         }
         .padding(.horizontal, 14)
     }
@@ -158,6 +165,10 @@ struct VideoPoolView: View {
             .stroke(Theme.border2(appState.colorMode, cs), lineWidth: 1))
         .contentShape(Rectangle())
         .onTapGesture { openVideo = v }
+        .onDrag {   // drag onto a dump
+            appState.draggingItemId = v.id
+            return NSItemProvider(object: v.id as NSString)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(v.name), \(fmtTime(v.shownLength))\(v.isTrimmed ? ", trimmed" : "")")
         .accessibilityAddTraits(.isButton)
@@ -230,5 +241,151 @@ struct VideoThumb: View {
             }.value
         }
         .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Videos inside dumps
+
+/// A video slide on a dump card: thumbnail, play, length, remove.
+struct DumpVideoCard: View {
+    let video: VideoItem
+    let onPlay: () -> Void
+    let onRemove: () -> Void
+
+    var body: some View {
+        Button(action: onPlay) {
+            ZStack {
+                VideoThumb(url: video.thumbURL)
+                    .frame(width: 145, height: 195)
+                    .clipped()
+                Image(systemName: "play.circle.fill")
+                    .font(.system(size: 38))
+                    .foregroundStyle(.white, .black.opacity(0.5))
+            }
+            .frame(width: 145, height: 195)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Play \(video.name)")
+        .overlay(alignment: .bottomLeading) {
+            Text(fmtTime(video.shownLength)).font(.system(size: 10, weight: .bold).monospacedDigit())
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(Color.black.opacity(0.7)).foregroundColor(.white).clipShape(Capsule()).padding(6)
+                .allowsHitTesting(false)
+        }
+        .overlay(alignment: .topTrailing) {
+            Menu {
+                Button("Play / Trim", systemImage: "play", action: onPlay)
+                Button("Remove from Dump", systemImage: "minus.circle", role: .destructive, action: onRemove)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 24, height: 24)
+                    .background(Color.black.opacity(0.55))
+                    .clipShape(Circle())
+                    .padding(6)
+            }
+            .accessibilityLabel("Video options")
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// The picker and player a dump card presents (kept out of its body for the type checker).
+struct DumpVideoSheets: ViewModifier {
+    let dump: PhotoDump
+    @Binding var showPicker: Bool
+    @Binding var playing: VideoItem?
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $showPicker) { AddVideoSheet(dump: dump) }
+            .sheet(item: $playing) { VideoSheet(video: $0) }
+    }
+}
+
+/// Pick Video Pool videos into a dump.
+struct AddVideoSheet: View {
+    let dump: PhotoDump
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: \VideoItem.addedAt, order: .reverse) private var videos: [VideoItem]
+    @Query private var dumps: [PhotoDump]
+    @State private var picked: [String] = []
+
+    private var available: [VideoItem] {
+        let used = Set(dumps.flatMap { $0.photoIDs })
+        return videos.filter { !used.contains($0.id) }
+    }
+    private var room: Int { max(0, 20 - dump.photoIDs.count) }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Add Video").font(.system(size: 18, weight: .bold))
+                    Text("Videos stay on this device — never uploaded.")
+                        .font(.system(size: 11)).foregroundColor(.gray)
+                }
+                Spacer()
+                Button { dismiss() } label: { Image(systemName: "xmark").padding(8) }
+                    .accessibilityLabel("Close")
+            }
+
+            if available.isEmpty {
+                Spacer()
+                Text("No videos available.\nAdd some in the Videos tab of the pool.")
+                    .font(.system(size: 13)).foregroundColor(.gray).multilineTextAlignment(.center)
+                Spacer()
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
+                        ForEach(available) { tile($0) }
+                    }
+                }
+                Button(action: add) {
+                    Text("ADD TO DUMP").font(.system(size: 13, weight: .heavy)).tracking(1.4)
+                        .frame(maxWidth: .infinity).padding(.vertical, 14)
+                        .background(picked.isEmpty ? Color.gray : Theme.gold)
+                        .foregroundColor(.black).clipShape(Capsule())
+                }
+                .disabled(picked.isEmpty)
+            }
+        }
+        .foregroundColor(.white)
+        .padding(20)
+        .background(Color(hex: "#0E0E0E").ignoresSafeArea())
+        .preferredColorScheme(.dark)
+    }
+
+    private func tile(_ v: VideoItem) -> some View {
+        let on = picked.contains(v.id)
+        return Button {
+            if on { picked.removeAll { $0 == v.id } } else if picked.count < room { picked.append(v.id) }
+        } label: {
+            VideoThumb(url: v.thumbURL)
+                .frame(maxWidth: .infinity).aspectRatio(3.0 / 4.0, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? Theme.gold : .clear, lineWidth: 2))
+                .overlay(alignment: .topTrailing) {
+                    if on { Image(systemName: "checkmark.circle.fill").foregroundColor(Theme.gold).padding(6) }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    Text(fmtTime(v.shownLength)).font(.system(size: 10, weight: .bold).monospacedDigit())
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.black.opacity(0.7)).clipShape(Capsule()).padding(6)
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(v.name), \(fmtTime(v.shownLength))")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func add() {
+        dump.photoIDs.append(contentsOf: picked)
+        try? modelContext.save()
+        HapticManager.shared.playAdded()
+        dismiss()
     }
 }

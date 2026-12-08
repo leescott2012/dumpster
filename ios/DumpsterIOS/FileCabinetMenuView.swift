@@ -1658,7 +1658,8 @@ struct LibraryStatsRow: View {
     @ObservedObject var appState: AppState
 
     // "Photos in use" = distinct photos assigned to at least one dump.
-    private var photosInUse: Int { Set(dumps.flatMap { $0.photoIDs }).count }
+    @Query private var videos: [VideoItem]
+    private var photosInUse: Int { Set(dumps.flatMap { $0.photoIDs }).subtracting(videos.map(\.id)).count }
 
     var body: some View {
         HStack(spacing: 20) {

@@ -48,6 +48,7 @@ struct DumpCaptionBubble: View {
                         iconButton(copied ? "checkmark" : "doc.on.doc", label: "Copy caption",
                                    tint: copied ? .green : Theme.text2(appState.colorMode, cs)) {
                             UIPasteboard.general.string = current.text
+                            Analytics.learnCaption(.learnCaptionCopy, current.text)
                             copied = true
                             DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { copied = false }
                         }

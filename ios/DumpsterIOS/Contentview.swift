@@ -309,7 +309,7 @@ private struct DailyTipAlert: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
 
     func body(content: Content) -> some View {
-        let tip = DailyTips.today()
+        let tip = DailyTips.today(used: Analytics.usedFeatures)
         content
             .onChange(of: scenePhase) { _, phase in if phase == .active { onReturn() } }
             .alert("Tip of the day", isPresented: $isPresented) { Button("Got it", role: .cancel) {} } message: {

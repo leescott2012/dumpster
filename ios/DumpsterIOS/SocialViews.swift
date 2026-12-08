@@ -239,6 +239,7 @@ struct FriendsView: View {
         }
         .preferredColorScheme(.dark)
         .task {
+            Analytics.track(.featureFriends)
             await social.loadFriends()
             await social.refresh()
             if let id = social.openThreadWith {

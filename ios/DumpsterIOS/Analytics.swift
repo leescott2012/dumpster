@@ -9,39 +9,69 @@ import Foundation
 // `users_insert_own_activity` permits auth.uid() = user_id, so no backend
 // endpoint is required.
 //
-// The dashboard consumes exactly three events (NATIVE_PORT.md §11):
-//   session_start    — once per app launch / sign-in            (drives DAU)
-//   photo_uploaded   — after photos land in the pool   { count: n }
-//   dump_exported    — after a dump is shared/exported  { photo_count: n }
+// Same event names as analytics.ts:
+//   session_start / photo_uploaded {count} / dump_exported {photo_count}  (dashboard)
+//   feature_*   "tried it" signals, so the daily tip skips used features
+//   learn_*     what the user keeps, rejects, swaps, copies (counts, categories
+//               and lengths only, never caption text); see shared/learning.ts
 //
 // Rules (mirror analytics.ts):
 //   - Never blocks the UI — always fired from a detached background Task.
 //   - Silently no-ops when signed out.
-//   - Skips the owner account so dev usage stays out of the data.
+//   - The owner IS tracked, as on the web (the dashboard tags that row).
 //   - Errors are swallowed — telemetry is best-effort, never user-facing.
 
 enum AnalyticsEvent: String {
     case sessionStart  = "session_start"
     case photoUploaded = "photo_uploaded"
     case dumpExported  = "dump_exported"
+    case featureAutoGen = "feature_autogen"
+    case featureValet = "feature_valet"
+    case featureCaptions = "feature_captions"
+    case featureIGScrub = "feature_igscrub"
+    case featureRecycle = "feature_recycle"
+    case featureFriends = "feature_friends"
+    case featureVideo = "feature_video"
+    case learnAutoGenKept = "learn_autogen_kept"
+    case learnAutoGenRejected = "learn_autogen_rejected"
+    case learnRecycle = "learn_recycle"
+    case learnCaptionCopy = "learn_caption_copy"
+    case learnCaptionFav = "learn_caption_fav"
+    case learnCaptionBan = "learn_caption_ban"
 }
 
 enum Analytics {
 
-    /// Owner's Supabase user UUID — excluded from analytics to match the web's
-    /// IS_OWNER exclusion (mirrors the server's ADMIN_USER_ID). Leave empty to
-    /// track everyone. (leescott2019@gmail.com — the dashboard admin account.)
-    private static let ownerUserID = "77517979-e0c7-4427-8afd-cc006e906df5"
+    private static let usedKey = "tip_used_events"   // per account (AccountSlots.personalKeys)
+
+    /// Features tried on this iPhone, for the local daily tip.
+    static var usedFeatures: Set<String> { Set(UserDefaults.standard.stringArray(forKey: usedKey) ?? []) }
+
+    /// A caption's shape (length, emoji, hashtag), never its words.
+    static func learnCaption(_ event: AnalyticsEvent, _ text: String) {
+        track(event, metadata: [
+            "len": text.utf16.count,
+            "emoji": text.unicodeScalars.contains { (0x2600...0x27BF).contains($0.value) || (0x1F000...0x1FBFF).contains($0.value) },
+            "hashtag": text.range(of: "#\\w", options: .regularExpression) != nil,
+        ])
+    }
+
+    /// Auto Gen kept / rejected: size plus category → count.
+    static func learnDump(_ event: AnalyticsEvent, categories: [String]) {
+        track(event, metadata: ["n": categories.count, "cats": categories.reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }])
+    }
 
     /// Fire an analytics event. Safe to call from any thread or actor.
     static func track(_ event: AnalyticsEvent, metadata: [String: Any]? = nil) {
+        if event.rawValue.hasPrefix("feature_") || event == .dumpExported {
+            UserDefaults.standard.set(Array(usedFeatures.union([event.rawValue])), forKey: usedKey)
+        }
         Task.detached(priority: .background) {
             // AuthManager is @MainActor — read identity on the main actor.
             let (userID, jwt) = await MainActor.run {
                 (AuthManager.shared.userId, AuthManager.shared.jwt)
             }
             guard let userID = userID, let jwt = jwt else { return }   // signed out → no-op
-            if !ownerUserID.isEmpty && userID == ownerUserID { return } // keep owner out
 
             // Always tag platform so the dashboard can tell native from web.
             var meta: [String: Any] = ["platform": "ios"]

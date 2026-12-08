@@ -83,6 +83,7 @@ struct ScrubInstagramSheet: View {
         }
         .preferredColorScheme(.dark)
         .onAppear {
+            Analytics.track(.featureIGScrub)
             if let saved = preloadedScrub {
                 loadFromSaved(saved)
             }

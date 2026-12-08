@@ -62,6 +62,8 @@ struct AISuggestView: View {
     /// Refund token for the server-generated dump on screen; spent if the user
     /// leaves or regenerates without creating it (web parity: refund on reject).
     @State private var refundToken: String?
+    /// Categories of the AI dump on screen until it is kept; leaving without keeping it is a "rejected" signal.
+    @State private var unkeptAI: [String]?
     /// Photos from suggestions already shown this session; they go last so a refresh looks at fresh photos.
     @State private var seenPhotoIds: Set<String> = []
     @State private var suggestVariation = 0
@@ -118,6 +120,7 @@ struct AISuggestView: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
+                .onAppear { Analytics.track(.featureAutoGen) }
                 .onDisappear { Task { await refundRejected() } }
 
             VStack(spacing: 0) {
@@ -570,6 +573,7 @@ struct AISuggestView: View {
 
     @MainActor
     private func refundRejected() async {
+        if let cats = unkeptAI { unkeptAI = nil; Analytics.learnDump(.learnAutoGenRejected, categories: cats) }
         guard let t = refundToken else { return }
         refundToken = nil
         await LLMService.ServerAI.refundSuggest(t)
@@ -605,6 +609,7 @@ struct AISuggestView: View {
             let photos = c.photoIds.compactMap { analyzed[$0] }
             guard photos.count >= 2 else { return nil }
             seenPhotoIds.formUnion(c.photoIds)
+            unkeptAI = photos.map(\.category)
             let cat = Dictionary(grouping: photos, by: { $0.category }).max { $0.value.count < $1.value.count }?.key ?? "LIFESTYLE"
             return [PhotoCluster(title: c.name, category: cat, photos: photos, fromAI: true)]
         } catch {
@@ -617,6 +622,7 @@ struct AISuggestView: View {
 
     private func createDumps() {
         refundToken = nil   // kept — no refund
+        unkeptAI = nil
         isCreating = true
         appState.showStatus("Creating dump...", duration: 10)
 
@@ -683,6 +689,7 @@ struct AISuggestView: View {
                 titleApproved: nil
             )
             modelContext.insert(dump)
+            Analytics.learnDump(.learnAutoGenKept, categories: arranged.map(\.category))
             nextNum += 1
 
             // Captions are still keyed by the Vision cluster.title (since they were generated

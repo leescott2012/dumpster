@@ -126,6 +126,7 @@ struct CaptionSheetView: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .onAppear {
+            Analytics.track(.featureCaptions)
             selectedID = initialDumpID
             reseedFields()
         }
@@ -418,6 +419,7 @@ struct CaptionSheetView: View {
             .disabled(inUse)
             Button {
                 UIPasteboard.general.string = cap
+                Analytics.learnCaption(.learnCaptionCopy, cap)
                 copiedIdx = i
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if copiedIdx == i { copiedIdx = nil } }
             } label: {

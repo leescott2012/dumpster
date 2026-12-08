@@ -3,7 +3,7 @@ import AuthenticationServices
 
 // MARK: - Sign-In View
 //
-// Passwordless sign-in: email code, Apple, or Google (NATIVE_PORT.md §8).
+// Passwordless sign-in: email code, text code, Apple, or Google (NATIVE_PORT.md §8).
 // Password-based auth is PROHIBITED.
 
 struct SignInView: View {
@@ -12,6 +12,7 @@ struct SignInView: View {
     @State private var email = ""
     @State private var code = ""
     @State private var appleNonce = ""
+    @State private var usePhone = false
     @FocusState private var emailFocused: Bool
     @FocusState private var codeFocused: Bool
 
@@ -99,6 +100,15 @@ struct SignInView: View {
                     .padding(.horizontal, 32)
                     .padding(.top, 40)
                     .onAppear { codeFocused = true }
+                } else if usePhone {
+                    VStack(spacing: 14) {
+                        PhoneCodeForm(adding: false, lockedHint: "Or go back and continue with Google or Apple.")
+                        Button("Use email, Apple or Google instead") { usePhone = false }
+                            .font(.footnote)
+                            .foregroundColor(.black.opacity(0.5))
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.top, 24)
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Email")
@@ -190,6 +200,19 @@ struct SignInView: View {
                                     .stroke(Color.black.opacity(0.15), lineWidth: 1)
                             )
                         }
+                        .disabled(auth.isSigningIn)
+
+                        Button { auth.authError = nil; usePhone = true } label: {
+                            Label("Continue with phone", systemImage: "phone.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(.black)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 16)
+                                .background(Color.white)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.black.opacity(0.15), lineWidth: 1))
+                        }
+                        .padding(.top, 2)
                         .disabled(auth.isSigningIn)
                     }
                     .padding(.horizontal, 24)

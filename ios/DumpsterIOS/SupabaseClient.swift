@@ -151,17 +151,7 @@ final class SupabaseClient {
             let msg = String(data: data, encoding: .utf8) ?? "unknown"
             throw SupabaseError.httpError((resp as? HTTPURLResponse)?.statusCode ?? 0, msg)
         }
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let accessToken = json["access_token"] as? String,
-              let refreshToken = json["refresh_token"] as? String,
-              let user = json["user"] as? [String: Any],
-              let userId = user["id"] as? String,
-              let email = user["email"] as? String
-        else {
-            throw SupabaseError.decodeFailed("session parse failed")
-        }
-        return SupabaseSession(accessToken: accessToken, refreshToken: refreshToken,
-                               userId: userId, email: email)
+        return try Self.parseSession(data)
     }
 
     /// Exchange the 6-digit code the user typed in from the email for a session.
@@ -183,17 +173,33 @@ final class SupabaseClient {
             let msg = String(data: data, encoding: .utf8) ?? "unknown"
             throw SupabaseError.httpError((resp as? HTTPURLResponse)?.statusCode ?? 0, msg)
         }
+        return try Self.parseSession(data)
+    }
+
+    /// The 6-digit code from a text. `type` is "sms" to sign in, "phone_change" to add a number.
+    func verifyPhoneOTP(phone: String, token: String, type: String) async throws -> SupabaseSession {
+        guard let url = URL(string: "\(Self.url)/auth/v1/verify") else { throw SupabaseError.decodeFailed("bad url") }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        anonHeaders.forEach { req.setValue($1, forHTTPHeaderField: $0) }
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["phone": phone, "token": token, "type": type])
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            let msg = String(data: data, encoding: .utf8) ?? "unknown"
+            throw SupabaseError.httpError((resp as? HTTPURLResponse)?.statusCode ?? 0, msg)
+        }
+        return try Self.parseSession(data)
+    }
+
+    private static func parseSession(_ data: Data) throws -> SupabaseSession {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let accessToken = json["access_token"] as? String,
               let refreshToken = json["refresh_token"] as? String,
               let user = json["user"] as? [String: Any],
-              let userId = user["id"] as? String,
-              let userEmail = user["email"] as? String
-        else {
-            throw SupabaseError.decodeFailed("session parse failed")
-        }
-        return SupabaseSession(accessToken: accessToken, refreshToken: refreshToken,
-                               userId: userId, email: userEmail)
+              let userId = user["id"] as? String
+        else { throw SupabaseError.decodeFailed("session parse failed") }
+        return SupabaseSession(accessToken: accessToken, refreshToken: refreshToken, userId: userId,
+                               email: user["email"] as? String ?? "", phone: user["phone"] as? String ?? "")
     }
 
     /// Exchanges a native identity token (Sign in with Apple) for a Supabase session.
@@ -210,14 +216,7 @@ final class SupabaseClient {
             let msg = String(data: data, encoding: .utf8) ?? "unknown"
             throw SupabaseError.httpError((resp as? HTTPURLResponse)?.statusCode ?? 0, msg)
         }
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let accessToken = json["access_token"] as? String,
-              let refreshToken = json["refresh_token"] as? String,
-              let user = json["user"] as? [String: Any],
-              let userId = user["id"] as? String
-        else { throw SupabaseError.decodeFailed("session parse failed") }
-        return SupabaseSession(accessToken: accessToken, refreshToken: refreshToken,
-                               userId: userId, email: user["email"] as? String ?? "")
+        return try Self.parseSession(data)
     }
 
     /// Refresh an expired access token using the refresh token.
@@ -237,17 +236,7 @@ final class SupabaseClient {
             let msg = String(data: data, encoding: .utf8) ?? "unknown"
             throw SupabaseError.httpError((resp as? HTTPURLResponse)?.statusCode ?? 0, msg)
         }
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let accessToken = json["access_token"] as? String,
-              let newRefresh = json["refresh_token"] as? String,
-              let user = json["user"] as? [String: Any],
-              let userId = user["id"] as? String,
-              let email = user["email"] as? String
-        else {
-            throw SupabaseError.decodeFailed("refresh parse failed")
-        }
-        return SupabaseSession(accessToken: accessToken, refreshToken: newRefresh,
-                               userId: userId, email: email)
+        return try Self.parseSession(data)
     }
 
     // MARK: - Auth: OAuth (Google, etc.)
@@ -277,14 +266,14 @@ final class SupabaseClient {
             let errorDesc = params.first(where: { $0.name == "error_description" })?.value
             throw SupabaseError.httpError(0, errorDesc ?? "OAuth callback missing tokens")
         }
-        let (userId, email) = try await fetchUser(accessToken: accessToken)
+        let user = try await fetchUser(accessToken: accessToken)
         return SupabaseSession(accessToken: accessToken, refreshToken: refreshToken,
-                               userId: userId, email: email)
+                               userId: user.id, email: user.email, phone: user.phone)
     }
 
     /// GET /auth/v1/user — resolves id/email for an access token (OAuth callbacks
     /// don't include the user object inline the way verify/token responses do).
-    private func fetchUser(accessToken: String) async throws -> (id: String, email: String) {
+    private func fetchUser(accessToken: String) async throws -> (id: String, email: String, phone: String) {
         guard let url = URL(string: "\(Self.url)/auth/v1/user") else {
             throw SupabaseError.decodeFailed("bad url")
         }
@@ -298,12 +287,11 @@ final class SupabaseClient {
             throw SupabaseError.httpError((resp as? HTTPURLResponse)?.statusCode ?? 0, msg)
         }
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let id = json["id"] as? String,
-              let email = json["email"] as? String
+              let id = json["id"] as? String
         else {
             throw SupabaseError.decodeFailed("user parse failed")
         }
-        return (id, email)
+        return (id, json["email"] as? String ?? "", json["phone"] as? String ?? "")
     }
 
     /// Sign out — invalidates the server session.
@@ -323,4 +311,6 @@ struct SupabaseSession: Codable {
     let refreshToken: String
     let userId: String
     let email: String
+    /// Digits without "+". "" = no verified phone; nil = saved before phones were read (known after the next renewal).
+    var phone: String? = nil
 }

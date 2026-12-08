@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AC0C00000000000000000011 /* PhoneCodeForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0C00000000000000000012 /* PhoneCodeForm.swift */; };
 		AA01BB02CC03DD04EE0A0002 /* RecycleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01BB02CC03DD04EE0A0001 /* RecycleSheet.swift */; };
 		AA22CC33DD44EE55FF6600B3 /* SocialViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF22DD33EE44FF55007788B3 /* SocialViews.swift */; };
 		AA22CC33DD44EE55FF6600B2 /* SocialService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF22DD33EE44FF55007788B2 /* SocialService.swift */; };
@@ -85,6 +86,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		AC0C00000000000000000012 /* PhoneCodeForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneCodeForm.swift; sourceTree = "<group>"; };
 		AA01BB02CC03DD04EE0A0001 /* RecycleSheet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecycleSheet.swift; sourceTree = "<group>"; };
 		FF22DD33EE44FF55007788B3 /* SocialViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SocialViews.swift; sourceTree = "<group>"; };
 		FF22DD33EE44FF55007788B2 /* SocialService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SocialService.swift; sourceTree = "<group>"; };
@@ -218,6 +220,7 @@
 				FF33EE44FF55006677889900 /* ScrubInstagramSheet.swift */,
 				CC22DD33EE44FF55AA66BB78 /* DumpChatSheet.swift */,
 				D0C0FFEE0000000000000005 /* SignInView.swift */,
+				AC0C00000000000000000012 /* PhoneCodeForm.swift */,
 				D0C0FFEE0000000000000006 /* SyncAccountCard.swift */,
 				D0C0FFEE0000000000000007 /* BugReportSheet.swift */,
 				72B29D6079112B364B7740AA /* PhotoCropView.swift */,
@@ -418,6 +421,7 @@
 				AA22CC33DD44EE55FF660077 /* ScrubService.swift in Sources */,
 				AA22CC33DD44EE55FF6600A1 /* TasteMerge.swift in Sources */,
 				A1A1C0DE0000000000000001 /* AILogic.swift in Sources */,
+				AC0C00000000000000000011 /* PhoneCodeForm.swift in Sources */,
 				AA22CC33DD44EE55FF6600B3 /* SocialViews.swift in Sources */,
 				AA22CC33DD44EE55FF6600B2 /* SocialService.swift in Sources */,
 				AA22CC33DD44EE55FF6600B1 /* SocialLogic.swift in Sources */,

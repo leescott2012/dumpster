@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B00100000000000000000011 /* BulkDeleteSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00100000000000000000001 /* BulkDeleteSheet.swift */; };
 		AA01BB02CC03DD04EE0A0002 /* RecycleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01BB02CC03DD04EE0A0001 /* RecycleSheet.swift */; };
 		AA22CC33DD44EE55FF6600B3 /* SocialViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF22DD33EE44FF55007788B3 /* SocialViews.swift */; };
 		AA22CC33DD44EE55FF6600B2 /* SocialService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF22DD33EE44FF55007788B2 /* SocialService.swift */; };
@@ -85,6 +86,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		B00100000000000000000001 /* BulkDeleteSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BulkDeleteSheet.swift; sourceTree = "<group>"; };
 		AA01BB02CC03DD04EE0A0001 /* RecycleSheet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecycleSheet.swift; sourceTree = "<group>"; };
 		FF22DD33EE44FF55007788B3 /* SocialViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SocialViews.swift; sourceTree = "<group>"; };
 		FF22DD33EE44FF55007788B2 /* SocialService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SocialService.swift; sourceTree = "<group>"; };
@@ -204,6 +206,7 @@
 				D774F0000000000000000A1 /* VideoSheet.swift */,
 				D773F0000000000000000A1 /* VideoPoolView.swift */,
 				C08A4384BC616EBDE1702D74 /* PhotoPoolView.swift */,
+				B00100000000000000000001 /* BulkDeleteSheet.swift */,
 				A61564A55124AA0946A46F09 /* CaptionPoolView.swift */,
 				D5A1000000000000000000A2 /* DumpStylesCard.swift */,
 				473F28E8A98C2B5E91A4C4CA /* DumpCardView.swift */,
@@ -434,6 +437,7 @@
 				F2651D2C2FAA7733009E2389 /* LLMService.swift in Sources */,
 				F2651D2D2FAA7733009E2389 /* ResponsiveGrid.swift in Sources */,
 				8D6DA427EE2682893A8F3B19 /* PhotoPoolView.swift in Sources */,
+				B00100000000000000000011 /* BulkDeleteSheet.swift in Sources */,
 				F09412A62E2FB43EFB3E4BF4 /* CaptionPoolView.swift in Sources */,
 				D5A1000000000000000000B2 /* DumpStylesCard.swift in Sources */,
 				DBF61DCC27BD7EFC2BECBD43 /* DumpCardView.swift in Sources */,

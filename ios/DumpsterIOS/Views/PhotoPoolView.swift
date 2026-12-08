@@ -13,6 +13,7 @@ struct PhotoPoolView: View {
     let allDumps: [PhotoDump]
 
     @State private var showSearchField = false
+    @State private var showBulkDelete = false
     @ObservedObject private var labelMgr = LabelHealthManager.shared
     @State private var freeScanNotice: String? = nil
     @State private var pickerItems: [PhotosPickerItem] = []
@@ -150,6 +151,20 @@ struct PhotoPoolView: View {
                     .font(.system(size: 13))
                     .foregroundColor(Theme.text2(appState.colorMode, cs))
                 Spacer()
+                // Used photos are read-only here, as on the web.
+                if !filteredPhotos.isEmpty && appState.addingToDumpId == nil && !appState.activeFilters.contains(.used) {
+                    Button { showBulkDelete = true } label: {
+                        Label("Select to Delete", systemImage: "trash")
+                            .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .foregroundColor(Theme.text2(appState.colorMode, cs))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(Theme.bg2(appState.colorMode, cs))
+                            .clipShape(Capsule())
+                    }
+                }
                 ScanButton(isRescanning: isRescanning) { rescanAll(useServer: $0) }
             }
             .padding(.horizontal, 14)
@@ -160,6 +175,10 @@ struct PhotoPoolView: View {
                 .padding(.top, 4)
         }
         .padding(.top, 4)
+        .sheet(isPresented: $showBulkDelete) {
+            BulkDeleteSheet(photos: filteredPhotos, dumps: allDumps)
+                .environmentObject(appState)
+        }
         .alert("Free first scan", isPresented: Binding(get: { freeScanNotice != nil }, set: { if !$0 { freeScanNotice = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(freeScanNotice ?? "") }
@@ -471,8 +490,7 @@ struct PhotoPoolView: View {
                     onRemoveFromDump: nil,
                     onDelete: {
                         HapticManager.shared.playRemove()
-                        modelContext.delete(photo)
-                        try? modelContext.save()
+                        deletePoolPhotos([photo], from: allDumps, context: modelContext)
                     },
                     onCrop: {
                         appState.cropPhotoId = photo.id

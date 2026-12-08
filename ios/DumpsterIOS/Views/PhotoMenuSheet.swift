@@ -15,6 +15,7 @@ struct PhotoMenuSheet: View {
     var onRescan: () -> Void = {}
     var onRemove: () -> Void = {}     // remove from dump OR delete from pool
     @Environment(\.dismiss) private var dismiss
+    @State private var confirmDelete = false
 
     private let gold = Color(red: 200/255, green: 169/255, blue: 110/255)
 
@@ -64,6 +65,8 @@ struct PhotoMenuSheet: View {
                 Divider().background(Color.white.opacity(0.07))
                 // Destructive
                 Button {
+                    // Removing from a dump keeps the photo; deleting it asks first.
+                    guard isDumpContext else { confirmDelete = true; return }
                     HapticManager.shared.playRemove()
                     onRemove(); dismiss()
                 } label: {
@@ -86,6 +89,15 @@ struct PhotoMenuSheet: View {
         .presentationDetents([.height((isDuplicate ? 378 : 330) + (isDumpContext && onRecycle != nil ? 50 : 0))])
         .presentationDragIndicator(.hidden)
         .preferredColorScheme(.dark)
+        .alert("Delete this photo?", isPresented: $confirmDelete) {
+            Button("Delete", role: .destructive) {
+                HapticManager.shared.playRemove()
+                dismiss(); onRemove()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes it from Dumpstr and can't be undone. Your Photos library is not touched.")
+        }
     }
 
     private func menuItem(icon: String, label: String, tint: Color, action: @escaping () -> Void) -> some View {

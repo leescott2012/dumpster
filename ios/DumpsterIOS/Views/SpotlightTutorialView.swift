@@ -352,6 +352,7 @@ private struct TourBobArrow: View {
 
 private let basicGuides: [(title: String, steps: [String])] = [
     ("What is a dump?", ["A set of photos you post as one Instagram carousel.", "The first photo is the cover."]),
+    ("What are Pool, Valet and Scrub?", ["Pool: your photos, videos and captions, at the bottom of the home screen.", "Valet: your AI helper. Tap \u{22EF} on a dump, then Valet.", "Scrub: learns the style of an Instagram account. Menu, then AI Tools."]),
     ("Make a dump", ["Tap Auto-Generate to have AI build it.", "Or tap New Dump, then Add More or drag photos in from the pool."]),
     ("Reorder or move photos", ["Press and hold a photo.", "Drag it within the dump, onto another dump, or back to the pool."]),
     ("Crop a photo", ["Tap the photo, then its \u{22EF}, then Crop.", "Revert to original brings the full photo back."]),

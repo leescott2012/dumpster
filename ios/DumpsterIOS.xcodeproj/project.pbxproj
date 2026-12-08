@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B00100000000000000000012 /* CropGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00100000000000000000002 /* CropGeometry.swift */; };
 		B00100000000000000000011 /* BulkDeleteSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00100000000000000000001 /* BulkDeleteSheet.swift */; };
 		AA01BB02CC03DD04EE0A0002 /* RecycleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01BB02CC03DD04EE0A0001 /* RecycleSheet.swift */; };
 		AA22CC33DD44EE55FF6600B3 /* SocialViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF22DD33EE44FF55007788B3 /* SocialViews.swift */; };
@@ -86,6 +87,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		B00100000000000000000002 /* CropGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropGeometry.swift; sourceTree = "<group>"; };
 		B00100000000000000000001 /* BulkDeleteSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BulkDeleteSheet.swift; sourceTree = "<group>"; };
 		AA01BB02CC03DD04EE0A0001 /* RecycleSheet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecycleSheet.swift; sourceTree = "<group>"; };
 		FF22DD33EE44FF55007788B3 /* SocialViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SocialViews.swift; sourceTree = "<group>"; };
@@ -241,6 +243,7 @@
 				D0C0FFEE0000000000000008 /* InstagramExporter.swift */,
 				D0C0FFEE000000000000000A /* PhotoDupes.swift */,
 				D0C0FFEE000000000000000B /* PhotoEXIF.swift */,
+				B00100000000000000000002 /* CropGeometry.swift */,
 				D0C0FFEE000000000000000C /* FriendlyError.swift */,
 			);
 			path = Utilities;
@@ -465,6 +468,7 @@
 				B011D0C00000000000000009 /* Analytics.swift in Sources */,
 				B011D0C0000000000000000A /* PhotoDupes.swift in Sources */,
 				B011D0C0000000000000000B /* PhotoEXIF.swift in Sources */,
+				B00100000000000000000012 /* CropGeometry.swift in Sources */,
 				B011D0C0000000000000000C /* FriendlyError.swift in Sources */,
 				3CCDDD9C8209A2FF11975B67 /* PhotoCropView.swift in Sources */,
 			);

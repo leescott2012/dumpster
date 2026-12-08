@@ -6,7 +6,7 @@ import SwiftData
 @MainActor
 func deletePoolPhotos(_ photos: [DumpPhoto], from dumps: [PhotoDump], context: ModelContext) {
     let ids = Set(photos.map(\.id))
-    let paths = photos.map(\.localPath)
+    let paths = photos.map(\.localPath) + photos.compactMap(\.originalPath)
     for dump in dumps where dump.photoIDs.contains(where: ids.contains) {
         dump.photoIDs.removeAll(where: ids.contains)
     }

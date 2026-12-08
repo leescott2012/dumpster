@@ -568,9 +568,10 @@ struct PhotoPoolView: View {
 }
 
 /// Shared import path (pool picker + onboarding): saves original bytes + EXIF into the pool.
-@MainActor
-func importPickedPhotoItems(_ items: [PhotosPickerItem], into modelContext: ModelContext) async {
-    var added = 0
+/// Returns the new photo ids in pick order.
+@MainActor @discardableResult
+func importPickedPhotoItems(_ items: [PhotosPickerItem], into modelContext: ModelContext) async -> [String] {
+    var added: [String] = []
     // Batches of 50: each batch's Data/decoded buffers are released (autoreleasepool)
     // and saved before the next starts, so a big pick doesn't balloon memory.
     let batchSize = 50
@@ -587,12 +588,13 @@ func importPickedPhotoItems(_ items: [PhotosPickerItem], into modelContext: Mode
                 PhotoEXIF.populate(p, from: data)
                 return p
             }
-            if let photo { modelContext.insert(photo); added += 1 }
+            if let photo { modelContext.insert(photo); added.append(photo.id) }
         }
         try? modelContext.save()
     }
     // Dashboard: photos landed in the pool.
-    if added > 0 { Analytics.track(.photoUploaded, metadata: ["count": added]) }
+    if !added.isEmpty { Analytics.track(.photoUploaded, metadata: ["count": added.count]) }
+    return added
 }
 
 /// Blur/opacity/upward-offset entrance, replayed each time the view re-appears —

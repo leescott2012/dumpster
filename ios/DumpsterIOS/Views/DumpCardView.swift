@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
+import PhotosUI
 
 // MARK: - Drag and drop (reorder, move between dumps, back to the pool)
 
@@ -76,6 +77,7 @@ struct DumpCardView: View {
     @State private var highlightedPhotoId: String? = nil
     @State private var recyclePhoto: DumpPhoto? = nil
     @State private var showVideoPicker = false
+    @State private var libraryItems: [PhotosPickerItem] = []
     @State private var playingVideo: VideoItem? = nil
 
     private var photos: [DumpPhoto] {
@@ -152,6 +154,10 @@ struct DumpCardView: View {
             )
         }
         .modifier(DumpVideoSheets(dump: dump, showPicker: $showVideoPicker, playing: $playingVideo))
+        .onChange(of: libraryItems) { _, items in
+            guard !items.isEmpty else { return }
+            Task { await addFromLibrary(items) }
+        }
         .sheet(item: $recyclePhoto) { photo in
             RecycleSheet(dump: dump, photo: photo, allPhotos: allPhotos, tasteExamples: tasteExamples)
         }
@@ -430,27 +436,21 @@ struct DumpCardView: View {
         .buttonStyle(.plain)
     }
 
-    /// "Add More" — routes to pool in selection mode (same as fromPoolCard)
-    @ViewBuilder
+    /// "Add More" — phone library straight into this dump.
     private var fromLibraryCard: some View {
+        // Read outside the picker's label, which isn't main-actor isolated.
         let bg2    = Theme.bg2(appState.colorMode, cs)
         let text2  = Theme.text2(appState.colorMode, cs)
         let text3  = Theme.text3(appState.colorMode, cs)
         let border = Theme.border(appState.colorMode, cs)
-        Button {
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
-                appState.addingToDumpId = dump.id
-                appState.activePoolTab = .photos
-                appState.scrollToPool = UUID()
-            }
-        } label: {
+        return libraryPicker {
             VStack(spacing: 8) {
                 Image(systemName: "plus.square.on.square")
                     .font(.system(size: 24, weight: .semibold))
                 Text("Add More")
                     .font(.system(size: 11, weight: .heavy))
                     .tracking(0.6)
-                Text("Pick more photos from your pool")
+                Text("Upload from your device")
                     .font(.system(size: 9))
                     .foregroundColor(text3)
                     .multilineTextAlignment(.center)
@@ -466,19 +466,39 @@ struct DumpCardView: View {
             )
             .clipShape(RoundedRectangle(cornerRadius: 10))
         }
-        .buttonStyle(.plain)
+    }
+
+    private func libraryPicker<Label: View>(@ViewBuilder label: () -> Label) -> some View {
+        let content = label()
+        return PhotosPicker(selection: $libraryItems,
+                            maxSelectionCount: max(1, 20 - slides.count),
+                            selectionBehavior: .ordered,
+                            matching: .images) { content }
+            .buttonStyle(.plain)
+    }
+
+    private func addFromLibrary(_ items: [PhotosPickerItem]) async {
+        libraryItems = []
+        appState.showStatus("Adding photos...", duration: 60)
+        let ids = await importPickedPhotoItems(items, into: modelContext)
+        dump.photoIDs.append(contentsOf: ids.prefix(max(0, 20 - dump.photoIDs.count)))
+        try? modelContext.save()
+        HapticManager.shared.playAdded()
+        appState.showStatus(ids.isEmpty ? "Couldn't add those photos" : "Added to \(dump.title)")
     }
 
     /// Compact card shown once a dump already has slides.
     private var addPhotosCard: some View {
-        VStack(spacing: 8) {
+        let libraryRow = addRow("plus.square.on.square", "Add More")
+        return VStack(spacing: 6) {
             Button {
                 withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
                     appState.addingToDumpId = dump.id
                     appState.activePoolTab = .photos
                     appState.scrollToPool = UUID()
                 }
-            } label: { addRow("plus", "Add Photos") }
+            } label: { addRow("plus", "From Pool") }
+            libraryPicker { libraryRow }
             Button { showVideoPicker = true } label: { addRow("play.rectangle", "Add Video") }
         }
         .buttonStyle(.plain)

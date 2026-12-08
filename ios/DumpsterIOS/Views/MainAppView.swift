@@ -20,6 +20,7 @@ struct MainAppView: View {
 
     @Query(sort: \PhotoDump.createdAt, order: .forward) private var dumps: [PhotoDump]
     @Query private var allPhotos: [DumpPhoto]
+    @Query private var allVideos: [VideoItem]
     @Query(sort: \AITasteExample.createdAt, order: .reverse) private var tasteExamples: [AITasteExample]
 
     @ObservedObject private var auth = AuthManager.shared
@@ -170,7 +171,7 @@ struct MainAppView: View {
     // MARK: - Stats bar
 
     private var photosUsedCount: Int {
-        Set(dumps.flatMap { $0.photoIDs }).count
+        Set(dumps.flatMap { $0.photoIDs }).intersection(allPhotos.map(\.id)).count   // videos don't count
     }
 
     private var poolCount: Int {
@@ -293,7 +294,7 @@ struct MainAppView: View {
         let archived = dumps.filter { $0.archived }
         return LazyVStack(spacing: 14) {
             ForEach(active) { dump in
-                DumpCardView(dump: dump, isActive: dump.id == appState.activeDumpId, allPhotos: allPhotos, tasteExamples: tasteExamples)
+                DumpCardView(dump: dump, isActive: dump.id == appState.activeDumpId, allPhotos: allPhotos, allVideos: allVideos, tasteExamples: tasteExamples)
                     .onTapGesture { appState.activeDumpId = dump.id }
                     .id(dump.id) // FIX: Stabilize view identity for LazyVStack reuse
             }
@@ -318,7 +319,7 @@ struct MainAppView: View {
                 }
                 if showArchived {
                     ForEach(archived) { dump in
-                        DumpCardView(dump: dump, isActive: dump.id == appState.activeDumpId, allPhotos: allPhotos, tasteExamples: tasteExamples)
+                        DumpCardView(dump: dump, isActive: dump.id == appState.activeDumpId, allPhotos: allPhotos, allVideos: allVideos, tasteExamples: tasteExamples)
                             .onTapGesture { appState.activeDumpId = dump.id }
                             .id(dump.id)
                             .opacity(0.75)

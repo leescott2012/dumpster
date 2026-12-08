@@ -43,6 +43,7 @@ struct DumpCardView: View {
     let dump: PhotoDump
     let isActive: Bool
     let allPhotos: [DumpPhoto]
+    let allVideos: [VideoItem]
     let tasteExamples: [AITasteExample]
 
     @EnvironmentObject var appState: AppState
@@ -60,11 +61,16 @@ struct DumpCardView: View {
     @State private var draggingPhotoId: String? = nil
     @State private var highlightedPhotoId: String? = nil
     @State private var recyclePhoto: DumpPhoto? = nil
+    @State private var showVideoPicker = false
+    @State private var playingVideo: VideoItem? = nil
 
     private var photos: [DumpPhoto] {
         let byID = Dictionary(uniqueKeysWithValues: allPhotos.map { ($0.id, $0) })
         return dump.photoIDs.compactMap { byID[$0] }
     }
+
+    /// Photos and videos in order. `photos` above is stills only: that is what AI sees.
+    private var slides: [DumpSlide] { dump.slides(allPhotos, allVideos) }
 
     private var poolPhotos: [DumpPhoto] {
         let inDump = Set(dump.photoIDs)
@@ -128,6 +134,7 @@ struct DumpCardView: View {
                 tasteExamples: tasteExamples
             )
         }
+        .modifier(DumpVideoSheets(dump: dump, showPicker: $showVideoPicker, playing: $playingVideo))
         .sheet(item: $recyclePhoto) { photo in
             RecycleSheet(dump: dump, photo: photo, allPhotos: allPhotos, tasteExamples: tasteExamples)
         }
@@ -268,7 +275,7 @@ struct DumpCardView: View {
                 .foregroundColor(Theme.text2(appState.colorMode, cs))
                 .lineLimit(1)
             Spacer(minLength: 8)
-            Text("\(photos.count)/20 photos")
+            Text("\(slides.count)/20 photos")
                 .font(.system(size: 10, weight: .medium))
                 .foregroundColor(Theme.text3(appState.colorMode, cs))
         }
@@ -293,47 +300,29 @@ struct DumpCardView: View {
     private var carousel: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(Array(photos.enumerated()), id: \.element.id) { index, photo in
-                    PhotoCardView(
-                        photo: photo,
-                        context: .dump(dumpId: dump.id),
-                        isHighlighted: highlightedPhotoId == photo.id,
-                        slotIndex: index,
-                        totalInDump: photos.count,
-                        size: CGSize(width: 145, height: 195),
-                        onTap: {
-                            highlightedPhotoId = (highlightedPhotoId == photo.id) ? nil : photo.id
-                        },
-                        onRemoveFromDump: { removePhoto(photo) },
-                        onCrop: {
-                            appState.cropPhotoId = photo.id
-                        },
-                        onRecycle: {
-                            // Let the photo menu finish dismissing before the next sheet presents.
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { recyclePhoto = photo }
+                ForEach(slides) { slide in
+                    slideCard(slide)
+                        .onDrag {
+                            draggingPhotoId = slide.id
+                            return NSItemProvider(object: slide.id as NSString)
                         }
-                    )
-                    .tourAnchor(.photoCard)
-                    .onDrag {
-                        draggingPhotoId = photo.id
-                        return NSItemProvider(object: photo.id as NSString)
-                    }
-                    .onDrop(
-                        of: [UTType.plainText],
-                        delegate: DumpPhotoDropDelegate(
-                            targetId: photo.id,
-                            dump: dump,
-                            draggingId: $draggingPhotoId,
-                            modelContext: modelContext
+                        .onDrop(
+                            of: [UTType.plainText],
+                            delegate: DumpPhotoDropDelegate(
+                                targetId: slide.id,
+                                dump: dump,
+                                draggingId: $draggingPhotoId,
+                                modelContext: modelContext
+                            )
                         )
-                    )
-                    .opacity(draggingPhotoId == photo.id ? 0.5 : 1.0)
+                        .opacity(draggingPhotoId == slide.id ? 0.5 : 1.0)
                 }
-                if photos.count < 20 {
-                    if photos.isEmpty {
-                        // Empty dump → show two clear options
+                if slides.count < 20 {
+                    if slides.isEmpty {
+                        // Empty dump → show clear options
                         fromPoolCard
                         fromLibraryCard
+                        addVideoCard
                     } else {
                         addPhotosCard
                     }
@@ -342,6 +331,57 @@ struct DumpCardView: View {
             .padding(.horizontal, 14)
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: dump.photoIDs)
+    }
+
+    @ViewBuilder
+    private func slideCard(_ slide: DumpSlide) -> some View {
+        switch slide {
+        case .photo(let photo):
+            PhotoCardView(
+                photo: photo,
+                context: .dump(dumpId: dump.id),
+                isHighlighted: highlightedPhotoId == photo.id,
+                size: CGSize(width: 145, height: 195),
+                onTap: {
+                    highlightedPhotoId = (highlightedPhotoId == photo.id) ? nil : photo.id
+                },
+                onRemoveFromDump: { remove(photo.id) },
+                onCrop: {
+                    appState.cropPhotoId = photo.id
+                },
+                onRecycle: {
+                    // Let the photo menu finish dismissing before the next sheet presents.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { recyclePhoto = photo }
+                }
+            )
+            .tourAnchor(.photoCard)
+        case .video(let video):
+            DumpVideoCard(video: video, onPlay: { playingVideo = video }, onRemove: { remove(video.id) })
+        }
+    }
+
+    private var addVideoCard: some View {
+        Button { showVideoPicker = true } label: {
+            VStack(spacing: 8) {
+                Image(systemName: "play.rectangle")
+                    .font(.system(size: 24, weight: .semibold))
+                Text("Add Video")
+                    .font(.system(size: 11, weight: .heavy))
+                    .tracking(0.6)
+                Text("From your Video Pool")
+                    .font(.system(size: 9))
+                    .foregroundColor(Theme.text3(appState.colorMode, cs))
+            }
+            .foregroundColor(Theme.text2(appState.colorMode, cs))
+            .frame(width: 145, height: 195)
+            .background(Theme.bg2(appState.colorMode, cs))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(Theme.border(appState.colorMode, cs), style: StrokeStyle(lineWidth: 1, dash: [4]))
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
     }
 
     /// "Pick from Pool" — animates a scroll down to the photo pool with this dump in selection mode
@@ -420,41 +460,41 @@ struct DumpCardView: View {
         .buttonStyle(.plain)
     }
 
-    /// Compact "+" card shown once a dump already has photos
-    @ViewBuilder
+    /// Compact card shown once a dump already has slides.
     private var addPhotosCard: some View {
-        let bg2    = Theme.bg2(appState.colorMode, cs)
-        let text2  = Theme.text2(appState.colorMode, cs)
-        let border = Theme.border(appState.colorMode, cs)
-        Button {
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
-                appState.addingToDumpId = dump.id
-                appState.activePoolTab = .photos
-                appState.scrollToPool = UUID()
-            }
-        } label: {
-            VStack(spacing: 6) {
-                Image(systemName: "plus")
-                    .font(.system(size: 22, weight: .semibold))
-                Text("Add Photos")
-                    .font(.system(size: 10, weight: .medium))
-            }
-            .foregroundColor(text2)
-            .frame(width: 145, height: 195)
-            .background(bg2)
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(border, style: StrokeStyle(lineWidth: 1, dash: [4]))
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+        VStack(spacing: 8) {
+            Button {
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+                    appState.addingToDumpId = dump.id
+                    appState.activePoolTab = .photos
+                    appState.scrollToPool = UUID()
+                }
+            } label: { addRow("plus", "Add Photos") }
+            Button { showVideoPicker = true } label: { addRow("play.rectangle", "Add Video") }
         }
         .buttonStyle(.plain)
+        .frame(width: 145, height: 195)
+    }
+
+    private func addRow(_ symbol: String, _ label: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: symbol).font(.system(size: 18, weight: .semibold))
+            Text(label).font(.system(size: 10, weight: .medium))
+        }
+        .foregroundColor(Theme.text2(appState.colorMode, cs))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.bg2(appState.colorMode, cs))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(Theme.border(appState.colorMode, cs), style: StrokeStyle(lineWidth: 1, dash: [4]))
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
     // MARK: - Progress bar
 
     private var progressBar: some View {
-        let count = photos.count
+        let count = slides.count
         let isPeak = count >= 10 && count <= 12
         return GeometryReader { geo in
             ZStack(alignment: .leading) {
@@ -474,10 +514,10 @@ struct DumpCardView: View {
 
     private var actionRow: some View {
         HStack(spacing: 6) {
-            Text("\(photos.count)/20")
+            Text("\(slides.count)/20")
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
                 .foregroundColor(Theme.text3(appState.colorMode, cs))
-            if photos.count >= 10 && photos.count <= 12 {
+            if slides.count >= 10 && slides.count <= 12 {
                 Text("PEAK")
                     .font(.system(size: 9, weight: .heavy))
                     .tracking(1.0)
@@ -499,10 +539,10 @@ struct DumpCardView: View {
 
     // MARK: - Actions
 
-    private func removePhoto(_ photo: DumpPhoto) {
+    private func remove(_ id: String) {
         HapticManager.shared.playRemove()
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-            dump.photoIDs.removeAll { $0 == photo.id }
+            dump.photoIDs.removeAll { $0 == id }
         }
         try? modelContext.save()
     }

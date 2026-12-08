@@ -129,7 +129,8 @@ struct PhotoPoolView: View {
         allPhotos.filter { $0.starred && !VideoStore.isVideoPath($0.localPath) && !usedPhotoIDs.contains($0.id) }.count
     }
 
-    private var unusedCount: Int { allPhotos.count - usedPhotoIDs.count }
+    /// Dumps also hold video ids, so count only the photos among them.
+    private var inDumpsCount: Int { let used = usedPhotoIDs; return allPhotos.filter { used.contains($0.id) }.count }
 
     private var heroHeader: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -146,7 +147,7 @@ struct PhotoPoolView: View {
                 .padding(.horizontal, 14)
 
             HStack(alignment: .center) {
-                Text("\(unusedCount) available · \(usedPhotoIDs.count) in dumps")
+                Text("\(allPhotos.count - inDumpsCount) available · \(inDumpsCount) in dumps")
                     .font(.system(size: 13))
                     .foregroundColor(Theme.text2(appState.colorMode, cs))
                 Spacer()

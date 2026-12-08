@@ -473,7 +473,9 @@ struct DumpChatSheet: View {
             }
         }
         if !edits.isEmpty {
-            dump.photoIDs = AILogic.apply(edits, to: dump.photoIDs, pool: Set(poolPhotos.map(\.id)))
+            let videos = (try? modelContext.fetch(FetchDescriptor<VideoItem>())) ?? []
+            dump.photoIDs = AILogic.apply(edits, to: dump.photoIDs, pool: Set(poolPhotos.map(\.id)),
+                                          videos: Set(videos.map(\.id)))
         }
         for action in actions {
             switch action.type {

@@ -22,6 +22,8 @@ func check(_ c: Bool, _ m: String) { if !c { print("FAIL: \(m)"); exit(1) } }
         check(run([.swapIn("x", at: 0), .swapOut(0)]) == ["x", "b", "c", "d"], "swap, other order")
         check(run([.swapIn("x", at: nil), .reorder(["x", "a"])]) == ["x", "a", "b", "c", "d"], "new photo survives reorder")
         check(run([.swapIn("x", at: -3), .swapIn("x", at: 2), .swapIn("zz", at: 0), .swapOut(9)]) == ["x"] + ids, "bad input")
+        let mixed = AILogic.apply([.swapOut(1), .reorder(["c", "a"])], to: ["a", "v", "b", "c"], pool: [], videos: ["v"])
+        check(mixed == ["c", "v", "a"], "video keeps its slot and is not counted")
         print("aiLogic ok")
     }
 }

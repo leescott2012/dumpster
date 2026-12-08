@@ -105,23 +105,20 @@ enum DemoContent {
 struct DemoOverlay: ViewModifier {
     @ObservedObject var appState: AppState
     @ObservedObject private var library = Library.shared
-    @AppStorage("dumpster_welcome_seen_v1") private var welcomeSeen = false
     @AppStorage("dumpster_demo_banner_dismissed_v1") private var bannerDismissed = false
     @Environment(\.modelContext) private var modelContext
     @State private var picks: [PhotosPickerItem] = []
 
     private var bannerShows: Bool {
-        library.isDemo && welcomeSeen && !bannerDismissed && !appState.showOnboarding && !appState.showFileCabinet
+        library.isDemo && !bannerDismissed && !appState.showOnboarding && !appState.showFileCabinet
             && appState.lightboxPhotoId == nil && appState.cropPhotoId == nil
     }
 
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .bottom) { if bannerShows { banner.padding(.bottom, 92) } }
-            .overlay { if library.isDemo && !welcomeSeen { welcome } }
             .onChange(of: picks) { _, items in
                 guard !items.isEmpty else { return }
-                welcomeSeen = true
                 let context = modelContext
                 // The import moves to the visitor's own library, which ends the demo.
                 Task { await importPickedPhotoItems(items, into: context) }
@@ -152,93 +149,5 @@ struct DemoOverlay: ViewModifier {
         .background(Capsule().fill(Color(hex: "#0E0E0E").opacity(0.95)))
         .overlay(Capsule().stroke(Color(hex: "#2A2A2A")))
         .fixedSize()
-    }
-
-    private var welcome: some View {
-        let features: [(icon: String, title: String, desc: String)] = [
-            ("sparkles", "Auto Gen", "Auto-group your photos into the strongest carousels — works offline too"),
-            ("bell", "Valet", "Chat to reorder, swap shots, and set the vibe"),
-            ("textformat", "Smart Captions", "Generate captions that match your vibe and voice"),
-            ("arrow.3.trianglepath", "AI Recycle", "Find better substitutes from your pool with one tap"),
-            ("arrow.up.arrow.down", "Drag & Reorder", "Manually arrange your carousel by dragging photos"),
-        ]
-        return ZStack {
-            Color.black.opacity(0.9).ignoresSafeArea()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Label("DEMO MODE", systemImage: "sparkles")
-                            .font(.system(size: 10, weight: .bold))
-                            .tracking(1.5)
-                            .foregroundColor(Theme.gold)
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Capsule().fill(Theme.goldDim))
-                        Spacer()
-                        Button { welcomeSeen = true } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(Color(hex: "#C8C8C8"))
-                                .frame(width: 32, height: 32)
-                                .background(Circle().fill(Color(hex: "#1C1C1C")))
-                        }
-                        .accessibilityLabel("Close")
-                    }
-                    (Text("Build your perfect ").foregroundColor(.white) + Text("Instagram carousel").foregroundColor(Theme.gold))
-                        .font(.system(size: 26, weight: .heavy))
-                    Text("Dumpstr helps you sequence photos, generate captions, and craft carousels that tell a story. Explore with demo photos below.")
-                        .font(.system(size: 14))
-                        .foregroundColor(Color(hex: "#8A8A8A"))
-                        .padding(.bottom, 8)
-                    ForEach(features, id: \.title) { f in
-                        HStack(spacing: 12) {
-                            Image(systemName: f.icon)
-                                .foregroundColor(Theme.gold)
-                                .frame(width: 36, height: 36)
-                                .background(RoundedRectangle(cornerRadius: 9).fill(Theme.goldDim))
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(f.title).font(.system(size: 13, weight: .bold)).foregroundColor(Color(hex: "#E8E8E8"))
-                                Text(f.desc).font(.system(size: 11)).foregroundColor(Color(hex: "#8A8A8A"))
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(10)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: "#141414")))
-                    }
-                    PhotosPicker(selection: $picks, matching: .images) {
-                        Label("Upload Your Photos", systemImage: "square.and.arrow.up")
-                            .font(.system(size: 14, weight: .heavy))
-                            .foregroundColor(.black)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.gold))
-                    }
-                    .padding(.top, 10)
-                    // The tour is already waiting underneath, starting with "Create your account".
-                    Button { welcomeSeen = true; appState.showOnboarding = true } label: {
-                        Text("Take a Quick Tour  ›")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(Color(hex: "#E8E8E8"))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 13)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: "#2A2A2A")))
-                    }
-                    Button { welcomeSeen = true; appState.showOnboarding = false } label: {
-                        Text("Explore on My Own")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(Color(hex: "#8A8A8A"))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                    }
-                }
-                .padding(24)
-                .background(Color(hex: "#0E0E0E"))
-                .clipShape(RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(hex: "#1E1E1E")))
-                .frame(maxWidth: 420)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 60)
-                .frame(maxWidth: .infinity)
-            }
-        }
     }
 }

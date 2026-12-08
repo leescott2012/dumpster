@@ -31,6 +31,7 @@ struct DumpChatSheet: View {
                 photoStrip
                 Divider().background(Color.white.opacity(0.07))
                 messageList
+                    .firstTimeHint("valet", "Tell Valet what you want, like: put the car shots first.")
                 pendingPrefsBar
                 inputBar
             }

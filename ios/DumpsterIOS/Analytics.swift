@@ -63,7 +63,7 @@ enum Analytics {
 
     /// Fire an analytics event. Safe to call from any thread or actor.
     static func track(_ event: AnalyticsEvent, metadata: [String: Any]? = nil) {
-        if event.rawValue.hasPrefix("feature_") || event == .dumpExported {
+        if event.rawValue.hasPrefix("feature_") || event == .dumpExported || event == .photoUploaded {
             UserDefaults.standard.set(Array(usedFeatures.union([event.rawValue])), forKey: usedKey)
         }
         Task.detached(priority: .background) {

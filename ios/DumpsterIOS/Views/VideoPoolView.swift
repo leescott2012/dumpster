@@ -40,6 +40,7 @@ struct VideoPoolView: View {
                 .padding(.horizontal, 14)
             }
         }
+        .firstTimeHint("videos", "Your videos stay on this iPhone. Tap one to trim it.")
         .task { await backfillTags() }
         .onChange(of: pickerItems) { _, items in
             guard !items.isEmpty else { return }

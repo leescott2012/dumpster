@@ -367,6 +367,7 @@ struct FriendsView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color(white: 0.055).ignoresSafeArea())
+            .firstTimeHint("friends", "Search a username to add a friend. They see only the dumps you make Public.")
             .navigationTitle("Friends")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { isPresented = false }.foregroundColor(appState.accentColor) } }

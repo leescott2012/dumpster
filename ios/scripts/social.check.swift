@@ -5,6 +5,7 @@ func check(_ c: Bool, _ m: String) { if !c { print("FAIL: \(m)"); exit(1) } }
 
 @main struct Check {
     static func main() {
+        check(Set(TipGuide.all.map(\.event)) == Set(DailyTips.all.map(\.event)), "checklist ticks use the tracked events")
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/New_York")!
         let now = cal.date(from: DateComponents(year: 2026, month: 10, day: 22, hour: 15))!
         check(SocialLogic.localDay(now, calendar: cal) == "2026-10-22", "day key")

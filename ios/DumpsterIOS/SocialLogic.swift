@@ -123,6 +123,9 @@ struct TipGuide: Identifiable {
     let steps: [String]     // worded for the iPhone screens
     var canTry = false
 
+    /// What Analytics records once you've done it.
+    var event: String { id == "export" ? "dump_exported" : "feature_" + id }
+
     static let all: [TipGuide] = [
         TipGuide(id: "autogen", title: "Auto Gen builds a dump for you", body: "One tap turns your pool into a ready-to-post carousel.",
                  steps: ["Add photos to your pool.", "Tap Auto-Generate under your dumps.", "Pick how many photos or leave it on Auto, then generate. Not feeling it? Close without creating it and the credits come back."], canTry: true),

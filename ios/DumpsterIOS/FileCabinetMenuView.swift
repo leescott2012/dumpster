@@ -157,7 +157,7 @@ struct FileCabinetMenuView: View {
 
                     ForEach(Array(CabinetTab.allCases.filter { Features.social || $0 != .friends }.enumerated()), id: \.element.id) { index, tab in
                         if tab == .aiTools {
-                            tabFolder(tab: tab, index: index).tourAnchor(.cabinetAI)
+                            tabFolder(tab: tab, index: index)
                         } else {
                             tabFolder(tab: tab, index: index)
                         }
@@ -211,7 +211,6 @@ struct FileCabinetMenuView: View {
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(subtleBorder))
             }
-            .tourAnchor(.cabinetClose)
         }
         .padding(.horizontal, 24)
         .padding(.top, 70)
@@ -358,7 +357,6 @@ struct FileCabinetMenuView: View {
                     .frame(width: 36, height: 36)
                     .background(Circle().fill(gold.opacity(0.12)))
             }
-            .tourAnchor(.cabinetBack)
 
             Spacer()
 
@@ -605,7 +603,6 @@ struct AISettingsTabView: View {
         CabinetSectionHeader("AI TASTE PROFILE", icon: "person.text.rectangle")
         sectionNote("Who you are. Valet, captions and Auto Gen read this.")
         styleProfileCard
-            .tourAnchor(.yourStyle)
             .padding(.horizontal, 24)
 
         // AI Rules (belongs with the profile)
@@ -623,7 +620,6 @@ struct AISettingsTabView: View {
         CabinetSectionHeader("DUMP STYLES", icon: "square.stack.3d.up")
         sectionNote("Looks you borrowed from scrubs. Turn one on to apply it.")
         DumpStylesCard(appState: appState)
-            .tourAnchor(.dumpStyles)
             .padding(.horizontal, 24)
 
         // iOS-only AI behaviour controls (not on web) — kept here after the web items.
@@ -798,7 +794,6 @@ struct AISettingsTabView: View {
             .overlay(Capsule().strokeBorder(gold.opacity(0.45), lineWidth: 1))
         }
         .buttonStyle(.plain)
-        .tourAnchor(.scrub)
     }
 
     private var scrubLibraryCard: some View {

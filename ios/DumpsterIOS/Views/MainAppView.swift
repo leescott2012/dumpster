@@ -37,7 +37,7 @@ struct MainAppView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     // Reserve space for the Dynamic Island pill at the top
-                    Color.clear.frame(height: 50)
+                    Color.clear.frame(height: 50).id("tourTop")
 
                     hero
                     statsBar
@@ -45,8 +45,10 @@ struct MainAppView: View {
                         undoBar
                     }
                     dumpsSection
+                        .id("tourDumps")
                     Color.clear.frame(height: 12)
                     newDumpButton
+                        .id("tourNewDump")
                     sectionDivider
                         .padding(.top, 18)
                         .padding(.bottom, 4)
@@ -71,6 +73,12 @@ struct MainAppView: View {
                 appState.dumpCount = dumps.count
             }
             .onChange(of: dumps.count) { _, new in appState.dumpCount = new }
+            .onChange(of: appState.tourScroll) { _, id in
+                guard let id else { return }
+                withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(id, anchor: .center) }
+                appState.tourScroll = nil
+            }
+            .sheet(isPresented: $appState.showHelp) { HelpView() }
             .onChange(of: appState.scrollToPool) { _, trigger in
                 guard trigger != nil else { return }
                 withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) {
@@ -94,10 +102,12 @@ struct MainAppView: View {
                         .tourAnchor(.friends)
                 }
                 NotificationBellButton()
+                    .tourAnchor(.bell)
             }
             iconButton("gearshape") {
                 appState.showSettings = true
             }
+            .tourAnchor(.settings)
         }
         .padding(.horizontal, 14)
     }
@@ -162,6 +172,11 @@ struct MainAppView: View {
                 .foregroundColor(Theme.text2(appState.colorMode, cs))
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
+            Button { appState.showHelp = true } label: {
+                Label("How do I\u{2026}?", systemImage: "questionmark.circle")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(appState.accentColor)
+            }
                 .frame(maxWidth: 340, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

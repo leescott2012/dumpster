@@ -2192,6 +2192,21 @@ struct AboutHelpTabView: View {
             .padding(.horizontal, 24)
             .padding(.top, 16)
 
+            Button {
+                appState.showHelp = true
+                onDismiss()
+            } label: {
+                Text("HOW DO I\u{2026}?")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(accent)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(accent.opacity(0.25), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 24)
+            .padding(.top, 20)
+
             // Replay the tour
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()

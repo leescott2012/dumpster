@@ -37,7 +37,7 @@ struct DumpChatSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
-        .onAppear { loadHistory(); reviewIfRulesChanged() }
+        .onAppear { loadHistory(); reviewIfRulesChanged(); Analytics.track(.featureValet) }
     }
 
     // MARK: - Drag Handle

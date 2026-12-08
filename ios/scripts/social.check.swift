@@ -45,6 +45,8 @@ func check(_ c: Bool, _ m: String) { if !c { print("FAIL: \(m)"); exit(1) } }
         let start = cal.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 12))!
         let days = (0...DailyTips.all.count).map { DailyTips.today(cal.date(byAdding: .day, value: $0, to: start)!, calendar: cal).title }
         check(Set(days.prefix(DailyTips.all.count)).count == DailyTips.all.count, "a different tip each day")
+        let used = Set(DailyTips.all.dropLast().map(\.event))
+        check(DailyTips.today(start, calendar: cal, used: used).event == DailyTips.all.last!.event, "tips skip used features")
         check(days.first == days.last, "tips start over, never run out")
         print("social checks passed")
     }

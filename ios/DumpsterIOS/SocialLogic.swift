@@ -95,7 +95,7 @@ enum AccountSlots {
         "ai_style_profile", "ai_engagement_playbook", "ai_rules", "dump_styles", "active_dump_style",
         "active_scrub_id", "ig_handle", "dumpster_ig_handle", "ig_handle_pushed_value", "ig_pending_day",
         "ig_pending_unsynced", "custom_labels", "label_health_v1", "cloud_pulled_ids", "exifBackfillTried",
-        "llm_caption_style", "dumpster_ai_consent",
+        "llm_caption_style", "dumpster_ai_consent", "tip_used_events",
     ]
 
     /// The account that was here before libraries were split keeps the original store.
@@ -116,19 +116,23 @@ enum AccountSlots {
 // MARK: - Daily tips (wording matches web shared/notifications.ts TIPS)
 
 enum DailyTips {
-    static let all: [(title: String, body: String)] = [
-        ("Auto Gen builds a dump for you", "One tap turns your pool into a ready-to-post carousel."),
-        ("Ask Valet to rearrange a dump", "Tap \u{22EF} on a dump, pick Valet, and tell it what you want."),
-        ("Get captions written for you", "Open any dump's \u{22EF} menu and generate captions in your style."),
-        ("Borrow a style with Instagram Scrub", "Scrub any public account and save its style as a Dump Style."),
-        ("Recycle swaps a photo", "Select a photo, tap \u{22EF}, then Recycle for a fresh one from your pool."),
-        ("Send a dump to Instagram", "Open a dump's menu to hand it off, in order, ready to post."),
-        ("Add videos to your Video Pool", "Videos stay on your device only, never uploaded."),
-        ("Add friends and peek at their dumps", "Open Friends to connect, comment and message."),
+    static let all: [(event: String, title: String, body: String)] = [
+        ("feature_autogen", "Auto Gen builds a dump for you", "One tap turns your pool into a ready-to-post carousel."),
+        ("feature_valet", "Ask Valet to rearrange a dump", "Tap \u{22EF} on a dump, pick Valet, and tell it what you want."),
+        ("feature_captions", "Get captions written for you", "Open any dump's \u{22EF} menu and generate captions in your style."),
+        ("feature_igscrub", "Borrow a style with Instagram Scrub", "Scrub any public account and save its style as a Dump Style."),
+        ("feature_recycle", "Recycle swaps a photo", "Select a photo, tap \u{22EF}, then Recycle for a fresh one from your pool."),
+        ("dump_exported", "Send a dump to Instagram", "Open a dump's menu to hand it off, in order, ready to post."),
+        ("feature_video", "Add videos to your Video Pool", "Videos stay on your device only, never uploaded."),
+        ("feature_friends", "Add friends and peek at their dumps", "Open Friends to connect, comment and message."),
     ]
 
-    /// Moves on one tip each day and starts over after the last, so it never runs out.
-    static func today(_ date: Date = Date(), calendar: Calendar = .current) -> (title: String, body: String) {
-        all[(calendar.ordinality(of: .day, in: .era, for: date) ?? 0) % all.count]
+    /// Moves on one tip each day among the features not tried yet. Once all are tried it
+    /// rotates through everything again, so it never runs out.
+    static func today(_ date: Date = Date(), calendar: Calendar = .current,
+                      used: Set<String> = []) -> (event: String, title: String, body: String) {
+        let unused = all.filter { !used.contains($0.event) }
+        let tips = unused.isEmpty ? all : unused
+        return tips[(calendar.ordinality(of: .day, in: .era, for: date) ?? 0) % tips.count]
     }
 }

@@ -213,18 +213,18 @@ struct CaptionPoolView: View {
                     .tracking(1.0)
                     .foregroundColor(Theme.text3(appState.colorMode, cs))
                 Spacer()
-                actionButton("doc.on.doc") { UIPasteboard.general.string = cap.text }
+                actionButton("doc.on.doc") { UIPasteboard.general.string = cap.text; Analytics.learnCaption(.learnCaptionCopy, cap.text) }
                 actionButton(cap.favorited ? "hand.thumbsup.fill" : "hand.thumbsup",
                              tint: cap.favorited ? appState.accentColor : nil) {
                     cap.favorited.toggle()
-                    if cap.favorited { cap.banned = false }
+                    if cap.favorited { cap.banned = false; Analytics.learnCaption(.learnCaptionFav, cap.text) }
                     try? modelContext.save()
                     scheduleCloudSync()
                 }
                 actionButton(cap.banned ? "hand.thumbsdown.fill" : "hand.thumbsdown",
                              tint: cap.banned ? Theme.removeText : nil) {
                     cap.banned.toggle()
-                    if cap.banned { cap.favorited = false }
+                    if cap.banned { cap.favorited = false; Analytics.learnCaption(.learnCaptionBan, cap.text) }
                     try? modelContext.save()
                     scheduleCloudSync()
                 }

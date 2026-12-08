@@ -155,7 +155,7 @@ enum TipScheduler {
         let calendar = Calendar.current
         for offset in 1...30 {
             guard let date = calendar.date(byAdding: .day, value: offset, to: Date()) else { continue }
-            let tip = DailyTips.today(date, calendar: calendar)
+            let tip = DailyTips.today(date, calendar: calendar, used: Analytics.usedFeatures)
             let content = UNMutableNotificationContent()
             content.title = "Dumpstr tip: " + tip.title
             content.body = tip.body

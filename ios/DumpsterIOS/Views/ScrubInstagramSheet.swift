@@ -32,6 +32,7 @@ struct ScrubInstagramSheet: View {
     // Beta: scanning is limited to your own account (self-attested); other people's profiles are an Instagram-terms risk.
     @State private var isOwnAccount = false
     @State private var profileFull = false
+    @State private var addToPool = false   // false = learn the style, true = pull photos into the pool
 
     private let gold = Color(red: 200/255, green: 169/255, blue: 110/255)
 
@@ -46,7 +47,19 @@ struct ScrubInstagramSheet: View {
                 header
                 Spacer(minLength: 12)
 
+                if preloadedScrub == nil && phase == .input {
+                    Picker("Mode", selection: $addToPool) {
+                        Text("Learn the style").tag(false)
+                        Text("Add to Pool").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 14)
+                }
+
                 switch phase {
+                case .input where addToPool:
+                    IGPoolScrubView(onDone: { dismiss() })
                 case .input:
                     inputView
                 case .scrubbing:
@@ -70,6 +83,7 @@ struct ScrubInstagramSheet: View {
         }
         .preferredColorScheme(.dark)
         .onAppear {
+            Analytics.track(.featureIGScrub)
             if let saved = preloadedScrub {
                 loadFromSaved(saved)
             }
@@ -87,7 +101,8 @@ struct ScrubInstagramSheet: View {
                 .font(.system(size: 11, weight: .black))
                 .tracking(3)
                 .foregroundColor(gold)
-            Text("Distill your own account's aesthetic into your AI Style Profile")
+            Text(addToPool ? "Pull your own posts into your photo pool"
+                           : "Distill your own account's aesthetic into your AI Style Profile")
                 .font(.system(size: 13))
                 .foregroundColor(.white.opacity(0.5))
                 .multilineTextAlignment(.center)
@@ -661,5 +676,190 @@ struct ScrubInstagramSheet: View {
         if n >= 1_000_000 { return String(format: "%.1fM", Double(n) / 1_000_000) }
         if n >= 1_000 { return String(format: "%.1fK", Double(n) / 1_000) }
         return "\(n)"
+    }
+}
+
+// MARK: - Add posts to the pool (mirrors web IGScrubSheet)
+
+/// Paste post links, @name or image links, preview what was found, add the picked ones.
+/// Images join the photo pool; videos go to the device-only Video Pool.
+private struct IGPoolScrubView: View {
+    let onDone: () -> Void
+    @Environment(\.modelContext) private var modelContext
+
+    private struct Found: Decodable { let src: String; let category: String }
+    private struct Reply: Decodable { let results: [Found]; let errors: [String]? }
+
+    @State private var text = ""
+    @State private var isOwn = false
+    @State private var loading = false
+    @State private var adding = false
+    @State private var results: [Found] = []
+    @State private var failed = 0
+    @State private var selected: Set<Int> = []
+    @State private var errorText: String?
+
+    private let gold = Color(red: 200/255, green: 169/255, blue: 110/255)
+
+    private var lines: [String] {
+        text.split(whereSeparator: { $0 == "\n" || $0 == "," })
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    var body: some View {
+        if results.isEmpty { input } else { preview }
+    }
+
+    private var input: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Paste Instagram post links (instagram.com/p/\u{2026} or /reel/\u{2026}), or type the @name of your own account to pull your latest public posts. One per line. Carousel posts return all slides.")
+                    .font(.system(size: 12)).foregroundColor(.white.opacity(0.5))
+                TextField("@name\nhttps://www.instagram.com/p/ABC123/", text: $text, axis: .vertical)
+                    .lineLimit(4...8)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 14)).foregroundColor(.white)
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.1), lineWidth: 1))
+                Toggle(isOn: $isOwn) {
+                    Text("These are my own Instagram account and posts. I won't scan other people's accounts.")
+                        .font(.system(size: 12)).foregroundColor(.white.opacity(0.6))
+                }
+                .tint(gold)
+                if let errorText {
+                    Text(errorText).font(.system(size: 12)).foregroundColor(.red.opacity(0.8))
+                }
+                goldButton(loading ? "Apify is scrubbing\u{2026} (up to 45s)" : "Scrub with Apify",
+                           busy: loading, enabled: isOwn && !lines.isEmpty) { Task { await scrub() } }
+            }
+            .padding(.horizontal, 24)
+        }
+    }
+
+    private var preview: some View {
+        VStack(spacing: 12) {
+            Text("\(results.count) found \u{2014} pick to add")
+                .font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+            if failed > 0 {
+                Text("\(failed) link\(failed > 1 ? "s" : "") couldn't be scraped (Instagram may have blocked the request).")
+                    .font(.system(size: 11)).foregroundColor(.red.opacity(0.8))
+            }
+            HStack {
+                Button("Select all") { selected = Set(results.indices) }
+                Button("None") { selected = [] }.padding(.leading, 10)
+                Spacer()
+                Button("Back") { results = []; selected = [] }
+            }
+            .font(.system(size: 12, weight: .semibold)).foregroundColor(.white.opacity(0.6))
+            .disabled(adding)
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                    ForEach(results.indices, id: \.self) { i in cell(i) }
+                }
+            }
+            if let errorText {
+                Text(errorText).font(.system(size: 12)).foregroundColor(.red.opacity(0.8))
+            }
+            goldButton(adding ? "Adding\u{2026}" : "Add \(selected.count) to Pool",
+                       busy: adding, enabled: !selected.isEmpty) { Task { await add() } }
+        }
+        .padding(.horizontal, 24)
+    }
+
+    private func cell(_ i: Int) -> some View {
+        let r = results[i], on = selected.contains(i)
+        return Color.white.opacity(0.06)
+            .aspectRatio(3/4, contentMode: .fit)
+            .overlay {
+                if r.category == "Video" {
+                    Label("VIDEO", systemImage: "video.fill").font(.system(size: 10, weight: .bold)).foregroundColor(.white)
+                } else {
+                    AsyncImage(url: URL(string: r.src)) { $0.resizable().scaledToFill() } placeholder: { ProgressView().tint(gold) }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? gold : Color.white.opacity(0.12), lineWidth: 2))
+            .overlay(alignment: .topTrailing) {
+                if on { Image(systemName: "checkmark.circle.fill").foregroundStyle(.black, gold).padding(5) }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { if !adding { if on { selected.remove(i) } else { selected.insert(i) } } }
+            .accessibilityLabel("Image \(i + 1)")
+            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private func goldButton(_ title: String, busy: Bool, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if busy { ProgressView().tint(.black) }
+                Text(title).font(.system(size: 14, weight: .heavy))
+            }
+            .foregroundColor(.black)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 15)
+            .background(enabled ? gold : Color.white.opacity(0.15))
+            .cornerRadius(12)
+        }
+        .disabled(busy || !enabled)
+    }
+
+    private func scrub() async {
+        loading = true
+        errorText = nil
+        defer { loading = false }
+        do {
+            let data = try await LLMService.ServerAI.post("ig-scrub", ["urls": lines], timeout: 110)
+            let reply = try JSONDecoder().decode(Reply.self, from: data)
+            guard !reply.results.isEmpty else {
+                errorText = "No images found. Make sure the account or posts are public and the @name or links are valid."
+                    + (reply.errors?.first.map { " (\($0))" } ?? "")
+                return
+            }
+            failed = reply.errors?.count ?? 0
+            selected = Set(reply.results.indices)
+            results = reply.results
+        } catch LLMService.LLMError.apiError(_, let message) {
+            errorText = message
+        } catch {
+            errorText = FriendlyError.message(for: error, tags: ["op": "ig_pool_scrub"])
+        }
+    }
+
+    private func add() async {
+        adding = true
+        errorText = nil
+        defer { adding = false }
+        var photos = 0, videos = 0
+        var left = selected
+        for i in selected.sorted() {
+            let r = results[i]
+            guard let url = URL(string: r.src), url.scheme == "https" else { continue }
+            if r.category == "Video" {
+                guard let (tmp, resp) = try? await URLSession.shared.download(from: url),
+                      (resp as? HTTPURLResponse)?.statusCode == 200 else { continue }
+                let dest = VideoStore.newFileURL(ext: url.pathExtension.isEmpty ? "mp4" : url.pathExtension)
+                guard (try? FileManager.default.moveItem(at: tmp, to: dest)) != nil else { continue }
+                modelContext.insert(await VideoStore.makeItem(fileURL: dest, name: "Instagram video"))
+                videos += 1
+            } else {
+                guard let (data, resp) = try? await URLSession.shared.data(from: url),
+                      (resp as? HTTPURLResponse)?.statusCode == 200, UIImage(data: data) != nil,
+                      let path = PhotoStorageManager.shared.saveImageData(data) else { continue }
+                modelContext.insert(DumpPhoto(localPath: path, filename: (path as NSString).lastPathComponent))
+                photos += 1
+            }
+            left.remove(i)
+            try? modelContext.save()
+        }
+        if photos > 0 { Analytics.track(.photoUploaded, metadata: ["count": photos]) }
+        if left.isEmpty {
+            HapticManager.shared.playSuccess()
+            onDone()
+        } else {
+            selected = left   // only the ones that failed, so a retry doesn't add duplicates
+            errorText = "Added \(photos + videos). \(left.count) couldn't be downloaded."
+        }
     }
 }

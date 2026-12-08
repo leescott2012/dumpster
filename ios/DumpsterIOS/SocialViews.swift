@@ -239,6 +239,7 @@ struct FriendsView: View {
         }
         .preferredColorScheme(.dark)
         .task {
+            Analytics.track(.featureFriends)
             await social.loadFriends()
             await social.refresh()
             if let id = social.openThreadWith {
@@ -384,25 +385,62 @@ struct DMThreadView: View {
 // MARK: - Public / Private row for the dump options sheet. Mirrors web DumpActionSheet's toggle row:
 // optimistic flip, reverted if the server refuses. Self-contained so DumpMenuSheet only needs one line.
 
-/// iOS dumps stay on this device (Lee's decision: nothing is uploaded from iOS), so there is no share switch here.
-/// Web-made dumps can still be public; friends see those in their profile sheet below.
+/// Nothing is uploaded from iOS, so only a dump that is already in the account (made on the
+/// website) can be switched. Friends see the account's copy. A dump made here stays private:
+/// the server has no add-only way to upload one (/api/workspace replaces the whole library).
 struct DumpPublicToggleRow: View {
     let dump: PhotoDump
 
+    @State private var inAccount = false
+    @State private var busy = false
+    @State private var confirm = false
+    @State private var error: String?
+
+    private var isPublic: Bool { inAccount && dump.isPublic }
+
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: "lock")
+            Image(systemName: isPublic ? "globe" : "lock")
                 .font(.system(size: 16))
-                .foregroundColor(.white)
+                .foregroundColor(isPublic ? .green : .white)
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Private").font(.system(size: 16)).foregroundColor(.white)
-                Text("Stays on this device")
-                    .font(.system(size: 12)).foregroundColor(.white.opacity(0.5))
+                Text(isPublic ? "Public" : "Private").font(.system(size: 16)).foregroundColor(.white)
+                Text(error ?? (!inAccount ? "Stays on this device" : isPublic ? "Visible to your connections" : "Only you can see this"))
+                    .font(.system(size: 12)).foregroundColor(error == nil ? .white.opacity(0.5) : .red)
             }
             Spacer()
+            if inAccount {
+                Toggle("Public", isOn: Binding(get: { dump.isPublic }, set: { on in
+                    if on { confirm = true } else { set(false) }
+                }))
+                .labelsHidden()
+                .disabled(busy)
+            }
         }
         .padding(.horizontal, 24).padding(.vertical, 12)
+        .task {
+            guard Features.social, let current = await SocialStore.shared.cloudVisibility(dumpId: dump.id) else { return }
+            dump.isPublic = current
+            inAccount = true
+        }
+        .alert("Make this dump public?", isPresented: $confirm) {
+            Button("Make public") { set(true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your connections will see the copy saved in your Dumpstr account. Changes made only on this iPhone are not uploaded, so they won't show.")
+        }
+    }
+
+    private func set(_ on: Bool) {
+        busy = true
+        error = nil
+        dump.isPublic = on
+        Task {
+            do { try await SocialStore.shared.setDumpPublic(dumpId: dump.id, isPublic: on) }
+            catch { dump.isPublic = !on; self.error = error.localizedDescription }
+            busy = false
+        }
     }
 }
 

@@ -200,6 +200,7 @@ struct VideoPoolView: View {
         let item = await VideoStore.makeItem(fileURL: fileURL, name: name)
         modelContext.insert(item)
         try? modelContext.save()
+        Analytics.track(.featureVideo)
     }
 }
 

@@ -10,7 +10,8 @@ import SwiftUI
 struct DumpMenuSheet: View {
     let dump: PhotoDump
     let isGenerating: Bool
-    let photosEmpty: Bool
+    let photosEmpty: Bool      // no stills: nothing for captions or the 3D preview
+    let slidesEmpty: Bool      // nothing to send or export
     let hasCaptions: Bool
     let onChat: () -> Void
     let onCaptions: () -> Void
@@ -91,7 +92,7 @@ struct DumpMenuSheet: View {
                     icon: "camera.on.rectangle",
                     label: "Send to Instagram",
                     tint: Color(red: 0.83, green: 0.34, blue: 0.65),
-                    disabled: photosEmpty
+                    disabled: slidesEmpty
                 ) {
                     onInstagram()
                     dismiss()
@@ -103,7 +104,7 @@ struct DumpMenuSheet: View {
                     icon: "bell",
                     label: "Remind me to post",
                     tint: .white,
-                    disabled: photosEmpty
+                    disabled: slidesEmpty
                 ) {
                     onRemind()
                     dismiss()
@@ -116,7 +117,7 @@ struct DumpMenuSheet: View {
                     icon: "square.and.arrow.up",
                     label: "Export / Share",
                     tint: .white,
-                    disabled: photosEmpty
+                    disabled: slidesEmpty
                 ) {
                     onShare()
                     dismiss()

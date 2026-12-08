@@ -77,6 +77,7 @@ struct DumpCardView: View {
     @State private var highlightedPhotoId: String? = nil
     @State private var recyclePhoto: DumpPhoto? = nil
     @State private var showVideoPicker = false
+    @State private var showExport = false
     @State private var libraryItems: [PhotosPickerItem] = []
     @State private var playingVideo: VideoItem? = nil
 
@@ -125,10 +126,11 @@ struct DumpCardView: View {
                 dump: dump,
                 isGenerating: false,
                 photosEmpty: photos.isEmpty,
+                slidesEmpty: slides.isEmpty,
                 hasCaptions: dumpHasCaptions,
                 onChat: { showChatSheet = true },
                 onCaptions: { showCaptionSheet = true },
-                onShare: shareDump,
+                onShare: { showExport = true },
                 onPreview3D: { show3DPreview = true },
                 onInstagram: sendToInstagram,
                 onRemind: { showReminder = true },
@@ -158,6 +160,7 @@ struct DumpCardView: View {
             guard !items.isEmpty else { return }
             Task { await addFromLibrary(items) }
         }
+        .sheet(isPresented: $showExport) { DumpExportSheet(dump: dump, slides: slides) }
         .sheet(item: $recyclePhoto) { photo in
             RecycleSheet(dump: dump, photo: photo, allPhotos: allPhotos, tasteExamples: tasteExamples)
         }
@@ -583,28 +586,10 @@ struct DumpCardView: View {
         try? modelContext.save()
     }
 
-    private func shareDump() {
-        let images: [UIImage] = photos.compactMap {
-            PhotoStorageManager.shared.loadImage(relativePath: $0.localPath)
-        }
-        guard !images.isEmpty else { return }
-        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-              let root = scene.windows.first?.rootViewController else { return }
-        let av = UIActivityViewController(activityItems: images, applicationActivities: nil)
-        av.popoverPresentationController?.sourceView = root.view
-        av.completionWithItemsHandler = { _, completed, _, _ in
-            guard completed else { return }
-            DispatchQueue.main.async { appState.confettiTrigger += 1 }
-        }
-        root.present(av, animated: true)
-        // Dashboard: a dump's photos were exported/shared.
-        Analytics.track(.dumpExported, metadata: ["photo_count": images.count])
-    }
-
     private func sendToInstagram() {
-        let photos = photos
+        let slides = slides
         let caption = DumpCaption.forPosting(dumpID: dump.id, in: modelContext)
-        Task { await InstagramHandoff.shared.send(photos: photos, caption: caption) }
+        Task { await InstagramHandoff.shared.send(slides: slides, caption: caption) }
     }
 
     private func recordTasteExample(positive: Bool) {

@@ -31,7 +31,7 @@ struct DumpMenuSheet: View {
         ZStack {
             Color(white: 0.08).ignoresSafeArea()
 
-            VStack(spacing: 0) {
+            ScrollView { VStack(spacing: 0) {
                 // Drag handle
                 Capsule()
                     .fill(Color.white.opacity(0.2))
@@ -162,9 +162,9 @@ struct DumpMenuSheet: View {
                 }
 
                 Spacer().frame(height: 32)
-            }
+            } }
         }
-        .presentationDetents([.height(700)])
+        .presentationDetents([.height(760)])
         .presentationDragIndicator(.hidden)
     }
 

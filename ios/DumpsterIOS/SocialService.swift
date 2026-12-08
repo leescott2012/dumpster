@@ -234,13 +234,22 @@ final class SocialStore: ObservableObject {
         return s(0, 8) + "-" + s(8, 12) + "-5" + s(13, 16) + "-" + variant + s(18, 20) + "-" + s(20, 32)
     }
 
+    /// POST /api/dump-upload: adds one photo or one dump to the account; never changes what is there.
+    func dumpUpload(_ body: [String: Any]) async throws -> [String: Any] {
+        try await call("POST", "dump-upload", body: body)
+    }
+
     /// The account copy's public flag; nil when this dump isn't in the account. Read-only.
     func cloudVisibility(dumpId: String) async -> Bool? {
         await AuthManager.shared.refreshIfStale()
         guard let uid = AuthManager.shared.userId, let jwt = AuthManager.shared.jwt,
               let data = try? await SupabaseClient.shared.get(
                 table: "dumps", query: "select=public&id=eq.\(Self.cloudDumpId(dumpId))&user_id=eq.\(uid)", jwt: jwt),
-              let row = SupabaseClient.firstRow(data) else { return nil }
+              let row = SupabaseClient.firstRow(data),
+              // A row with no photos is an upload that stopped halfway: still offer to save it.
+              let link = try? await SupabaseClient.shared.get(
+                table: "dump_photos", query: "select=photo_id&dump_id=eq.\(Self.cloudDumpId(dumpId))&limit=1", jwt: jwt),
+              SupabaseClient.firstRow(link) != nil else { return nil }
         return row["public"] as? Bool ?? false
     }
 

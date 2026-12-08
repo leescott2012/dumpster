@@ -79,6 +79,10 @@ struct PaywallView: View {
                     }
                     .padding(.horizontal, 20)
 
+                    costsCard
+                        .padding(.horizontal, 20)
+                        .padding(.top, 16)
+
                     if let error = sub.purchaseError ?? credits.purchaseError {
                         Text(error)
                             .font(.system(size: 12))
@@ -147,6 +151,45 @@ struct PaywallView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .task { await referral.loadMyCode() }
     }
+
+    /// Web CreditsSheet "Credit Costs", limited to the actions that exist.
+    private var costsCard: some View {
+        let rows: [(String, String)] = [
+            ("AI Caption", costText(CreditManager.Cost.aiCaption)),
+            ("Auto Gen Dump", costText(CreditManager.Cost.aiSuggest)),
+            ("Valet", costText(CreditManager.Cost.aiChat)),
+            ("AI Recycle Pick", costText(CreditManager.Cost.aiChat)),
+            ("AI Scan", "\(CreditManager.Cost.scanPerPhoto) credit/photo"),
+            ("Instagram Scrub", costText(CreditManager.Cost.igScrub)),
+        ]
+        return VStack(alignment: .leading, spacing: 0) {
+            Text("CREDIT COSTS")
+                .font(.system(size: 11, weight: .bold)).tracking(1.2)
+                .foregroundColor(.white.opacity(0.55))
+                .padding(.bottom, 6)
+            ForEach(rows, id: \.0) { label, cost in
+                Divider().background(Color.white.opacity(0.08))
+                HStack {
+                    Text(label).foregroundColor(.white.opacity(0.75))
+                    Spacer()
+                    Text(cost).fontWeight(.bold).foregroundColor(gold)
+                }
+                .font(.system(size: 12))
+                .padding(.vertical, 7)
+                .accessibilityElement(children: .combine)
+            }
+            if Features.beta {
+                Text("Free while you're testing.")
+                    .font(.system(size: 11)).foregroundColor(.white.opacity(0.4))
+                    .padding(.top, 4)
+            }
+        }
+        .padding(14)
+        .background(Color.white.opacity(0.04))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func costText(_ n: Int) -> String { n == 1 ? "1 credit" : "\(n) credits" }
 
     private var header: some View {
         VStack(spacing: 10) {

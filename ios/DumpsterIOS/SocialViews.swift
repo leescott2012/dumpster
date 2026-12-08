@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 
 // MARK: - Feature switches
 
@@ -29,6 +30,8 @@ struct NotificationBellButton: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.colorScheme) private var cs
     @State private var showPanel = false
+    @State private var tryTip: String?
+    @State private var showCaptions = false
 
     var body: some View {
         Button { showPanel = true } label: {
@@ -52,16 +55,90 @@ struct NotificationBellButton: View {
                 }
         }
         .accessibilityLabel(social.unreadCount > 0 ? "Notifications, \(social.unreadCount) unread" : "Notifications")
-        .sheet(isPresented: $showPanel) {
-            NotificationsPanel(isPresented: $showPanel)
+        .sheet(isPresented: $showPanel, onDismiss: runTryIt) {
+            NotificationsPanel(isPresented: $showPanel, tryTip: $tryTip)
                 .environmentObject(appState)
                 .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showCaptions) { TipCaptionSheet().environmentObject(appState) }
+    }
+
+    /// A tip's "Try it", run once the panel is gone so the next screen can open.
+    private func runTryIt() {
+        switch tryTip {
+        case "autogen": appState.showAISuggest = true
+        case "captions": showCaptions = true
+        case "igscrub":
+            appState.fileCabinetInitialTab = 0   // AI Tools
+            appState.showFileCabinet = true
+        case "friends": social.openFriends = true
+        default: break
+        }
+        tryTip = nil
+    }
+}
+
+/// The caption writer, opened from a tip on the dump you're working on.
+private struct TipCaptionSheet: View {
+    @EnvironmentObject var appState: AppState
+    @Query(sort: \PhotoDump.num) private var dumps: [PhotoDump]
+    @Query private var photos: [DumpPhoto]
+    @Query private var taste: [AITasteExample]
+
+    var body: some View {
+        let open = dumps.filter { !$0.archived }
+        let dump = open.first { $0.id == appState.activeDumpId } ?? open.first
+        CaptionSheetView(initialDumpID: dump?.id ?? "", allPhotos: photos, tasteExamples: taste)
+    }
+}
+
+/// The how-to a TIP opens (web TipSheet).
+private struct TipSheetView: View {
+    let guide: TipGuide
+    let onTry: () -> Void
+    @EnvironmentObject var appState: AppState
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("TIP").font(.system(size: 10, weight: .bold)).tracking(1.6).foregroundColor(appState.accentColor)
+                Text(guide.title).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                Text(guide.body).font(.system(size: 13)).foregroundColor(.white.opacity(0.6))
+                ForEach(Array(guide.steps.enumerated()), id: \.offset) { i, step in
+                    HStack(alignment: .top, spacing: 10) {
+                        Text("\(i + 1)").font(.system(size: 12, weight: .heavy)).foregroundColor(.black)
+                            .frame(width: 22, height: 22).background(appState.accentColor).clipShape(Circle())
+                        Text(step).font(.system(size: 14)).foregroundColor(.white.opacity(0.9))
+                    }
+                }
+                HStack(spacing: 8) {
+                    button("Got it", fill: Color(white: 0.12), text: .white.opacity(0.8)) { dismiss() }
+                    if guide.canTry { button("Try it", fill: appState.accentColor, text: .black, action: onTry) }
+                }
+                .padding(.top, 6)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
+        }
+        .background(Color(white: 0.055).ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .presentationDetents([.medium, .large])
+    }
+
+    private func button(_ title: String, fill: Color, text: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 14, weight: .bold)).foregroundColor(text)
+                .frame(maxWidth: .infinity).padding(.vertical, 12)
+                .background(fill).clipShape(RoundedRectangle(cornerRadius: 10))
         }
     }
 }
 
 struct NotificationsPanel: View {
     @Binding var isPresented: Bool
+    @Binding var tryTip: String?
+    @State private var tip: TipGuide?
     @ObservedObject private var social = SocialStore.shared
     @EnvironmentObject var appState: AppState
 
@@ -101,11 +178,21 @@ struct NotificationsPanel: View {
         .background(Color(white: 0.055).ignoresSafeArea())
         .preferredColorScheme(.dark)
         .task { await social.refresh() }
+        .sheet(item: $tip) { guide in
+            TipSheetView(guide: guide) {
+                tryTip = guide.id
+                tip = nil
+                isPresented = false
+            }
+            .environmentObject(appState)
+        }
     }
 
     private func row(_ n: AppNotification) -> some View {
         Button {
-            isPresented = false
+            // A tip opens over the panel; everything else closes it first.
+            if let guide = TipGuide.forNotification(type: n.type, title: n.title, link: n.link) { tip = guide }
+            else { isPresented = false }
             Task { await social.open(n) }
         } label: {
             HStack(alignment: .top, spacing: 10) {
@@ -141,12 +228,75 @@ struct FriendsView: View {
     @EnvironmentObject var appState: AppState
     @State private var thread: SocialProfile?
     @State private var profileOf: SocialProfile?
-    @State private var addName = ""
+    @State private var query = ""
+    @State private var results: [SocialProfile] = []
+    @State private var fuzzy = false
+    @State private var searched = ""          // the query `results` belong to
+    @State private var sentTo: Set<String> = []
     @State private var addError: String?
+
+    private var term: String {
+        String(query.trimmingCharacters(in: .whitespaces).drop { $0 == "@" })
+    }
+
+    private func search() async {
+        let q = term
+        addError = nil
+        guard !q.isEmpty else { results = []; searched = ""; return }
+        try? await Task.sleep(nanoseconds: 200_000_000)   // wait for typing to pause
+        if Task.isCancelled { return }
+        do {
+            let found = try await social.searchUsers(q)
+            if Task.isCancelled { return }
+            results = found.results; fuzzy = found.fuzzy; searched = q
+        } catch {
+            if !Task.isCancelled { results = []; searched = ""; addError = error.localizedDescription }
+        }
+    }
+
+    private var searchSection: some View {
+        Section {
+            TextField("Search by username", text: $query)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .foregroundColor(.white)
+            if !searched.isEmpty && searched == term {
+                if results.isEmpty {
+                    Text("No one found for @\(searched). Check the spelling — try fewer letters.")
+                        .font(.system(size: 12)).foregroundColor(.white.opacity(0.5))
+                } else if fuzzy {
+                    Text("No exact match for @\(searched) — did you mean:")
+                        .font(.system(size: 11)).foregroundColor(.white.opacity(0.5))
+                }
+            }
+            ForEach(results) { p in
+                let already = sentTo.contains(p.id) || social.friends.contains { $0.other.id == p.id }
+                HStack(spacing: 10) {
+                    AvatarView(icon: p.avatarIcon, colorHex: p.avatarColor, initial: p.initial, size: 32)
+                    Text(p.handle).foregroundColor(.white)
+                    Spacer()
+                    Button(already ? "Sent" : "Add") { add(p) }
+                        .disabled(already)
+                        .foregroundColor(already ? .white.opacity(0.4) : appState.accentColor)
+                        .buttonStyle(.borderless)
+                }
+            }
+            if let addError { Text(addError).font(.system(size: 11.5)).foregroundColor(.red.opacity(0.9)) }
+        }
+    }
+
+    private func add(_ p: SocialProfile) {
+        guard let name = p.username else { return }
+        sentTo.insert(p.id)
+        Task {
+            do { try await social.addFriend(username: name); addError = nil }
+            catch { sentTo.remove(p.id); addError = error.localizedDescription }
+        }
+    }
 
     var body: some View {
         NavigationStack {
             List {
+                searchSection
                 let incoming = social.friends.filter { $0.status == "pending" && $0.incoming }
                 if !incoming.isEmpty {
                     Section("Requests") {
@@ -190,7 +340,7 @@ struct FriendsView: View {
                 Section("Friends") {
                     let accepted = social.friends.filter { $0.status == "accepted" }
                     if accepted.isEmpty {
-                        Text("No friends yet. Add one by username.").font(.system(size: 12)).foregroundColor(.white.opacity(0.5))
+                        Text("No friends yet — search above to find people.").font(.system(size: 12)).foregroundColor(.white.opacity(0.5))
                     }
                     ForEach(accepted) { f in
                         HStack(spacing: 12) {
@@ -213,20 +363,6 @@ struct FriendsView: View {
                             .accessibilityLabel("Message \(f.other.handle)")
                         }
                     }
-                    HStack {
-                        TextField("Add a friend by username", text: $addName)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .foregroundColor(.white)
-                        Button("Add") {
-                            Task {
-                                do { try await social.addFriend(username: addName); addName = ""; addError = nil }
-                                catch { addError = error.localizedDescription }
-                            }
-                        }
-                        .disabled(addName.trimmingCharacters(in: .whitespaces).isEmpty)
-                        .foregroundColor(appState.accentColor).buttonStyle(.borderless)
-                    }
-                    if let addError { Text(addError).font(.system(size: 11.5)).foregroundColor(.red.opacity(0.9)) }
                 }
             }
             .scrollContentBackground(.hidden)
@@ -236,6 +372,7 @@ struct FriendsView: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { isPresented = false }.foregroundColor(appState.accentColor) } }
             .navigationDestination(item: $thread) { p in DMThreadView(other: p).environmentObject(appState) }
             .sheet(item: $profileOf) { p in FriendProfileSheet(person: p).environmentObject(appState) }
+            .task(id: query) { await search() }
         }
         .preferredColorScheme(.dark)
         .task {

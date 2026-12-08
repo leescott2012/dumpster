@@ -33,6 +33,9 @@ private struct CloudCaption: Codable {
     var deleted: Bool?
     var createdAt: Double       // Unix ms (matches web)
     var dumpId: String?
+    var archived: Bool?
+    var usedAt: Double?
+    var usedInDumpId: String?
 }
 
 private struct CloudAIProfile: Codable {
@@ -142,6 +145,9 @@ final class AIProfileSync {
                 "createdAt": c.createdAt.timeIntervalSince1970 * 1000,
             ]
             if let dumpId = c.dumpId { d["dumpId"] = dumpId }
+            d["archived"] = c.archived
+            if let at = c.usedAt { d["usedAt"] = at }
+            if let used = c.usedInDumpId { d["usedInDumpId"] = used }
             return d
         }
 
@@ -229,6 +235,12 @@ final class AIProfileSync {
                     // Cloud's flag state wins for favorited/banned
                     local.favorited = cloud.favorited
                     local.banned = cloud.banned
+                    // Rows pushed by older builds have no "archived": keep what this phone knows.
+                    if let archived = cloud.archived {
+                        local.archived = archived
+                        local.usedAt = cloud.usedAt
+                        local.usedInDumpId = cloud.usedInDumpId
+                    }
                 }
             } else if let cloud, local == nil {
                 // New caption from cloud — insert into SwiftData
@@ -242,6 +254,9 @@ final class AIProfileSync {
                     deleted: tombstone
                 )
                 cap.createdAt = Date(timeIntervalSince1970: cloud.createdAt / 1000)
+                cap.archived = cloud.archived ?? false
+                cap.usedAt = cloud.usedAt
+                cap.usedInDumpId = cloud.usedInDumpId
                 context.insert(cap)
             }
         }

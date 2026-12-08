@@ -58,7 +58,7 @@ enum SocialLogic {
         return out
     }
 
-    enum NavTarget: Equatable { case connections, dm(String), taste, credits }
+    enum NavTarget: Equatable { case connections, dm(String), taste, credits, tip(String) }
 
     /// Notification links -> in-app targets (same link strings the server writes).
     static func parseLink(_ link: String?) -> NavTarget? {
@@ -68,6 +68,7 @@ enum SocialLogic {
             if id.count == 36, id.allSatisfy({ $0.isHexDigit || $0 == "-" }) { return .dm(id) }
             return nil
         }
+        if link.hasPrefix("/tip/") { return .tip(String(link.dropFirst("/tip/".count))) }
         switch link {
         case "/connections": return .connections
         case "/taste": return .taste
@@ -110,6 +111,42 @@ enum AccountSlots {
             d.set(d.object(forKey: key), forKey: "acct.\(old).\(key)")
             d.set(d.object(forKey: "acct.\(new).\(key)"), forKey: key)
         }
+    }
+}
+
+// MARK: - Tip how-tos (what a TIP in the bell opens; web TipSheet + lib/tipGuides)
+
+struct TipGuide: Identifiable {
+    let id: String          // matches the server's /tip/<id>
+    let title: String
+    let body: String
+    let steps: [String]     // worded for the iPhone screens
+    var canTry = false
+
+    static let all: [TipGuide] = [
+        TipGuide(id: "autogen", title: "Auto Gen builds a dump for you", body: "One tap turns your pool into a ready-to-post carousel.",
+                 steps: ["Add photos to your pool.", "Tap Auto-Generate under your dumps.", "Pick how many photos or leave it on Auto, then generate. Not feeling it? Close without creating it and the credits come back."], canTry: true),
+        TipGuide(id: "valet", title: "Ask Valet to rearrange a dump", body: "Tap \u{22EF} on a dump, pick Valet, and tell it what you want.",
+                 steps: ["Tap the \u{22EF} button on a dump.", "Choose Valet.", "Type what you want: “move the car shot first”, “swap the 3rd photo”, “make it moodier”."]),
+        TipGuide(id: "captions", title: "Get captions written for you", body: "Open any dump's \u{22EF} menu and generate captions in your style.",
+                 steps: ["Tap the \u{22EF} button on a dump.", "Choose Generate Captions.", "Pick a tone and generate. Thumbs-up the ones you love in the Captions tab and the AI learns your voice."], canTry: true),
+        TipGuide(id: "igscrub", title: "Borrow a style with Instagram Scrub", body: "Scrub any public account and save its style as a Dump Style.",
+                 steps: ["Open the menu, then AI Tools.", "Tap Scrub Instagram and enter any public account.", "Pull its photos into your pool and save its look as a Dump Style."], canTry: true),
+        TipGuide(id: "recycle", title: "Recycle swaps a photo", body: "Select a photo, tap \u{22EF}, then Recycle for a fresh one from your pool.",
+                 steps: ["Tap a photo in a dump.", "Tap its \u{22EF} button.", "Choose Recycle. It swaps in a fresh photo from your pool, same spot."]),
+        TipGuide(id: "export", title: "Export a dump as slides", body: "Download your dump ready to post, in order.",
+                 steps: ["Tap the \u{22EF} button on a dump.", "Choose Export / Share.", "Save the slides in order, ready to post."]),
+        TipGuide(id: "video", title: "Add videos to your Video Pool", body: "Videos stay on your device only, never uploaded.",
+                 steps: ["Open the Videos tab in your pool.", "Add videos from your phone. They stay on your device and never upload.", "Tap one to trim it, then save or share the copy."]),
+        TipGuide(id: "friends", title: "Add friends and peek at their dumps", body: "Open Friends to connect, comment and message.",
+                 steps: ["Tap the Friends button at the top.", "Search a username and send a request.", "Once they accept you can see their public dumps, comment and message."], canTry: true),
+    ]
+
+    /// By link, or by title for tips sent before they carried a link.
+    static func forNotification(type: String, title: String, link: String?) -> TipGuide? {
+        if case .tip(let id) = SocialLogic.parseLink(link) { return all.first { $0.id == id } }
+        guard type == "tip", link == nil else { return nil }
+        return all.first { "TIP: " + $0.title == title }
     }
 }
 

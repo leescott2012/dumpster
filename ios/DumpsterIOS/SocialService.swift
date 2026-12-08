@@ -40,6 +40,7 @@ struct AppNotification: Identifiable, Equatable {
         case "referral_reward": return "gift"
         case "credits_low": return "bitcoinsign.circle"
         case "reminder": return "clock"
+        case "tip": return "lightbulb"
         case "admin_broadcast": return "megaphone"
         default: return "bell"
         }
@@ -205,7 +206,7 @@ final class SocialStore: ObservableObject {
         case .dm(let id): openThreadWith = id; openFriends = true
         case .taste: openTasteProfile = true
         case .credits: openCredits = true
-        case nil: break
+        case .tip, nil: break   // the bell shows the how-to itself
         }
     }
 
@@ -306,6 +307,16 @@ final class SocialStore: ObservableObject {
     func respond(_ row: FriendRow, accept: Bool) async {
         _ = try? await call("PATCH", "connections", body: ["id": row.connectionId, "status": accept ? "accepted" : "declined"])
         await loadFriends()
+    }
+
+    /// Part of a username is enough; `fuzzy` means these are close spellings, not matches.
+    func searchUsers(_ q: String) async throws -> (results: [SocialProfile], fuzzy: Bool) {
+        let j = try await call("GET", "connections", query: ["mode": "search", "q": q])
+        let found = (j["results"] as? [[String: Any]] ?? []).compactMap { o -> SocialProfile? in
+            guard let id = o["id"] as? String else { return nil }
+            return SocialProfile(id: id, username: o["username"] as? String, avatarColor: o["avatar_color"] as? String, avatarIcon: o["avatar_icon"] as? String)
+        }
+        return (found, j["fuzzy"] as? Bool ?? false)
     }
 
     func addFriend(username: String) async throws {

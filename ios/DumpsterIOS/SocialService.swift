@@ -40,6 +40,7 @@ struct AppNotification: Identifiable, Equatable {
         case "referral_reward": return "gift"
         case "credits_low": return "bitcoinsign.circle"
         case "reminder": return "clock"
+        case "tip": return "lightbulb"
         case "admin_broadcast": return "megaphone"
         default: return "bell"
         }
@@ -205,7 +206,7 @@ final class SocialStore: ObservableObject {
         case .dm(let id): openThreadWith = id; openFriends = true
         case .taste: openTasteProfile = true
         case .credits: openCredits = true
-        case nil: break
+        case .tip, nil: break   // the bell shows the how-to itself
         }
     }
 

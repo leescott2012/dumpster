@@ -29,6 +29,11 @@ func check(_ c: Bool, _ m: String) { if !c { print("FAIL: \(m)"); exit(1) } }
         check(SocialLogic.parseLink("/messages/\(id)") == .dm(id), "link dm")
         check(SocialLogic.parseLink("/messages/nope") == nil && SocialLogic.parseLink(nil) == nil, "bad links")
 
+        check(SocialLogic.parseLink("/tip/valet") == .tip("valet"), "link tip")
+        check(TipGuide.forNotification(type: "tip", title: "x", link: "/tip/friends")?.canTry == true, "tip by link")
+        check(TipGuide.forNotification(type: "tip", title: "TIP: Recycle swaps a photo", link: nil)?.id == "recycle", "old tip by title")
+        check(TipGuide.forNotification(type: "system", title: "TIP: Recycle swaps a photo", link: nil) == nil, "only tips")
+        check(TipGuide.forNotification(type: "tip", title: "x", link: "/tip/nope") == nil, "unknown tip")
         check(SocialLogic.parseDate("2026-10-22T15:04:05.123456+00:00") != nil, "date micros")
         check(SocialLogic.parseDate("2026-10-22T15:04:05Z") != nil, "date plain")
         check(SocialLogic.badgeText(12) == "9+" && SocialLogic.badgeText(4) == "4", "badge")

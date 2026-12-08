@@ -644,6 +644,7 @@ struct AISettingsTabView: View {
         activeProviderBanner
 
         CabinetSectionHeader("YOUR OWN API KEY (OPTIONAL)", icon: "key")
+        sectionNote("Stored on this iPhone only. Auto Gen and Valet use a key that passes its test instead of credits: Claude first, then Gemini, OpenAI, OpenRouter.")
 
         ForEach(LLMService.LLMProvider.allCases) { provider in
             apiKeyCard(for: provider)

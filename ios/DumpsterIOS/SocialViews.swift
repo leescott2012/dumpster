@@ -2,10 +2,25 @@ import SwiftUI
 
 // MARK: - Feature switches
 
-/// Friends, messages and comments are off in iOS 1.0: App Review 1.2 wants a way to
-/// report people and content before user-to-user features ship. Web keeps them.
-/// ponytail: one constant; flip it once reporting exists.
-enum Features { static let social = false }
+/// TestFlight: everything is on. Before the App Store build, set `beta` to false.
+enum Features {
+    static let social = true   // Report and Block cover App Review 1.2
+    static let beta = true     // no credit, Pro or monthly limits (server: x-dumpstr-beta)
+}
+
+extension URLRequest {
+    /// Testers aren't charged for AI; see server/creditGate.ts.
+    mutating func markBeta() {
+        if Features.beta { setValue("ios", forHTTPHeaderField: "x-dumpstr-beta") }
+    }
+}
+
+/// Sends a report about a person or comment to the same inbox as bug reports.
+@MainActor
+func reportContent(_ what: String) {
+    SupabaseBugMirror.mirror(message: "REPORT: " + what, email: AuthManager.shared.userEmail,
+                             jwt: AuthManager.shared.jwt, screenshot: nil)
+}
 
 // MARK: - Bell (header) + notifications panel. Mirrors web NotificationBell.
 
@@ -250,6 +265,7 @@ struct DMThreadView: View {
     @EnvironmentObject var appState: AppState
     @ObservedObject private var auth = AuthManager.shared
     @ObservedObject private var social = SocialStore.shared
+    @State private var reported = false
     @State private var thread = SocialStore.Thread(messages: [], blockingAvailable: false, blockedByMe: false, blockedByThem: false)
     @State private var draft = ""
     @State private var sending = false
@@ -307,6 +323,12 @@ struct DMThreadView: View {
         .navigationTitle(other.handle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Report") {
+                    reportContent("messages from \(other.handle) (user \(other.id))")
+                    reported = true
+                }.foregroundColor(.white.opacity(0.6))
+            }
             if thread.blockingAvailable {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(thread.blockedByMe ? "Unblock" : "Block") {
@@ -314,6 +336,9 @@ struct DMThreadView: View {
                     }.foregroundColor(thread.blockedByMe ? appState.accentColor : .white.opacity(0.6))
                 }
             }
+        }
+        .alert("Report sent", isPresented: $reported) { Button("OK", role: .cancel) {} } message: {
+            Text("Thanks. We'll look at it. You can also block this person.")
         }
         .alert("Block \(other.handle)?", isPresented: $confirmBlock) {
             Button("Block", role: .destructive) { toggleBlock(true) }
@@ -534,6 +559,13 @@ struct FriendProfileSheet: View {
                 .foregroundColor(c.mine ? appState.accentColor : .white)
              + Text("  " + c.body).foregroundColor(.white.opacity(0.9)))
                 .font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 10)
+                .contextMenu {
+                    if !c.mine {
+                        Button("Report comment", role: .destructive) {
+                            reportContent("comment by @\(c.username ?? "someone"): \(c.body)")
+                        }
+                    }
+                }
         }
     }
 

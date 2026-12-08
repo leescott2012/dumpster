@@ -58,26 +58,9 @@ struct PhotoMenuSheet: View {
                     }
                 }
                 Divider().background(Color.white.opacity(0.07))
-                // Rescan AI Labels — greyed out (premium)
-                HStack(spacing: 14) {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 15))
-                        .foregroundColor(.white.opacity(0.25))
-                        .frame(width: 22)
-                    Text("Rescan AI Labels")
-                        .font(.system(size: 15))
-                        .foregroundColor(.white.opacity(0.25))
-                    Spacer()
-                    Text("PREMIUM")
-                        .font(.system(size: 9, weight: .heavy))
-                        .tracking(1.2)
-                        .foregroundColor(gold.opacity(0.5))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .overlay(Capsule().strokeBorder(gold.opacity(0.3), lineWidth: 0.8))
+                menuItem(icon: "sparkles", label: "Rescan AI Labels", tint: .white) {
+                    onRescan(); dismiss()
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 14)
                 Divider().background(Color.white.opacity(0.07))
                 // Destructive
                 Button {

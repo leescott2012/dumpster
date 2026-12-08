@@ -112,3 +112,23 @@ enum AccountSlots {
         }
     }
 }
+
+// MARK: - Daily tips (wording matches web shared/notifications.ts TIPS)
+
+enum DailyTips {
+    static let all: [(title: String, body: String)] = [
+        ("Auto Gen builds a dump for you", "One tap turns your pool into a ready-to-post carousel."),
+        ("Ask Valet to rearrange a dump", "Tap \u{22EF} on a dump, pick Valet, and tell it what you want."),
+        ("Get captions written for you", "Open any dump's \u{22EF} menu and generate captions in your style."),
+        ("Borrow a style with Instagram Scrub", "Scrub any public account and save its style as a Dump Style."),
+        ("Recycle swaps a photo", "Select a photo, tap \u{22EF}, then Recycle for a fresh one from your pool."),
+        ("Send a dump to Instagram", "Open a dump's menu to hand it off, in order, ready to post."),
+        ("Add videos to your Video Pool", "Videos stay on your device only, never uploaded."),
+        ("Add friends and peek at their dumps", "Open Friends to connect, comment and message."),
+    ]
+
+    /// Moves on one tip each day and starts over after the last, so it never runs out.
+    static func today(_ date: Date = Date(), calendar: Calendar = .current) -> (title: String, body: String) {
+        all[(calendar.ordinality(of: .day, in: .era, for: date) ?? 0) % all.count]
+    }
+}

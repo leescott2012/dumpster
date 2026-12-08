@@ -145,6 +145,29 @@ extension InstagramHandoff: UNUserNotificationCenterDelegate {
     }
 }
 
+// MARK: - Daily tip notifications
+
+enum TipScheduler {
+    /// Queues the next 30 days at 11:00. Re-run on each open; same ids, so nothing doubles.
+    static func schedule() async {
+        let center = UNUserNotificationCenter.current()
+        guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+        let calendar = Calendar.current
+        for offset in 1...30 {
+            guard let date = calendar.date(byAdding: .day, value: offset, to: Date()) else { continue }
+            let tip = DailyTips.today(date, calendar: calendar)
+            let content = UNMutableNotificationContent()
+            content.title = "Dumpstr tip: " + tip.title
+            content.body = tip.body
+            var parts = calendar.dateComponents([.year, .month, .day], from: date)
+            parts.hour = 11
+            try? await center.add(UNNotificationRequest(
+                identifier: "tip-\(offset)", content: content,
+                trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+        }
+    }
+}
+
 // MARK: - "Remind me to post" sheet
 
 struct PostReminderSheet: View {

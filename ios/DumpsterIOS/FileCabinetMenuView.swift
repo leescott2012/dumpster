@@ -778,14 +778,14 @@ struct AISettingsTabView: View {
 
     private var generateFromInstagramButton: some View {
         Button {
-            if SubscriptionManager.shared.isPro {
+            if Features.beta || SubscriptionManager.shared.isPro {
                 showScrubSheet = true
             } else {
                 showScrubPaywall = true
             }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: SubscriptionManager.shared.isPro ? "sparkles" : "lock.fill")
+                Image(systemName: Features.beta || SubscriptionManager.shared.isPro ? "sparkles" : "lock.fill")
                     .font(.system(size: 10, weight: .bold))
                 Text("Scrub Instagram")
                     .font(.system(size: 11, weight: .heavy))

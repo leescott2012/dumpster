@@ -15,6 +15,7 @@ final class DumpPhoto {
     var isHuji: Bool
     var createdAt: Date
     var dupeDismissed: Bool = false   // true once user marks a flagged possible-duplicate as "not actually a duplicate"
+    var originalPath: String? = nil   // pre-crop file, kept so a crop can be reverted
 
     // MARK: - EXIF / Photo metadata (NATIVE_PORT.md §5)
     // Extract via PHAsset / ImageIO BEFORE any downsample — downsampling strips EXIF.

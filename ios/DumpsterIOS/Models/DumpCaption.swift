@@ -22,6 +22,10 @@ final class DumpCaption {
     /// Tombstone: true means the user deleted this caption.
     /// NEVER filtered out of storage — propagates to cloud so other devices learn about deletions.
     var deleted: Bool
+    /// "Used": copied from the pool, so it sits in the Used tab until restored. Same fields as web.
+    var archived: Bool = false
+    var usedAt: Double? = nil          // Unix ms
+    var usedInDumpId: String? = nil    // set by web only; kept so syncing doesn't strip it
 
     init(
         id: String = "cap-\(Int(Date.now.timeIntervalSince1970 * 1000))-\(UUID().uuidString.prefix(8))",

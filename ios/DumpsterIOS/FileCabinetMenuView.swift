@@ -409,7 +409,7 @@ struct FileCabinetMenuView: View {
                     .frame(width: 36, height: 36)
                     .background(Circle().fill(accent))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(auth.userEmail ?? "User")
+                    Text(auth.accountName ?? "User")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundColor(primaryText.opacity(0.85))
                         .lineLimit(1)
@@ -644,6 +644,7 @@ struct AISettingsTabView: View {
         activeProviderBanner
 
         CabinetSectionHeader("YOUR OWN API KEY (OPTIONAL)", icon: "key")
+        sectionNote("Stored on this iPhone only. Auto Gen and Valet use a key that passes its test instead of credits: Claude first, then Gemini, OpenAI, OpenRouter.")
 
         ForEach(LLMService.LLMProvider.allCases) { provider in
             apiKeyCard(for: provider)
@@ -1657,7 +1658,8 @@ struct LibraryStatsRow: View {
     @ObservedObject var appState: AppState
 
     // "Photos in use" = distinct photos assigned to at least one dump.
-    private var photosInUse: Int { Set(dumps.flatMap { $0.photoIDs }).count }
+    @Query private var videos: [VideoItem]
+    private var photosInUse: Int { Set(dumps.flatMap { $0.photoIDs }).subtracting(videos.map(\.id)).count }
 
     var body: some View {
         HStack(spacing: 20) {

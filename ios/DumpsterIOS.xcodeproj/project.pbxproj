@@ -7,6 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B00100000000000000000012 /* CropGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00100000000000000000002 /* CropGeometry.swift */; };
+		B00100000000000000000011 /* BulkDeleteSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00100000000000000000001 /* BulkDeleteSheet.swift */; };
+		AC0C00000000000000000041 /* DemoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0C00000000000000000042 /* DemoMode.swift */; };
+		AC0C00000000000000000031 /* PinLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0C00000000000000000032 /* PinLock.swift */; };
+		AC0C00000000000000000021 /* AccountGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0C00000000000000000022 /* AccountGate.swift */; };
+		AC0C00000000000000000011 /* PhoneCodeForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0C00000000000000000012 /* PhoneCodeForm.swift */; };
 		AA01BB02CC03DD04EE0A0002 /* RecycleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01BB02CC03DD04EE0A0001 /* RecycleSheet.swift */; };
 		AA22CC33DD44EE55FF6600B3 /* SocialViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF22DD33EE44FF55007788B3 /* SocialViews.swift */; };
 		AA22CC33DD44EE55FF6600B2 /* SocialService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF22DD33EE44FF55007788B2 /* SocialService.swift */; };
@@ -85,6 +91,12 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		B00100000000000000000002 /* CropGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropGeometry.swift; sourceTree = "<group>"; };
+		B00100000000000000000001 /* BulkDeleteSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BulkDeleteSheet.swift; sourceTree = "<group>"; };
+		AC0C00000000000000000042 /* DemoMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoMode.swift; sourceTree = "<group>"; };
+		AC0C00000000000000000032 /* PinLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinLock.swift; sourceTree = "<group>"; };
+		AC0C00000000000000000022 /* AccountGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountGate.swift; sourceTree = "<group>"; };
+		AC0C00000000000000000012 /* PhoneCodeForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneCodeForm.swift; sourceTree = "<group>"; };
 		AA01BB02CC03DD04EE0A0001 /* RecycleSheet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecycleSheet.swift; sourceTree = "<group>"; };
 		FF22DD33EE44FF55007788B3 /* SocialViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SocialViews.swift; sourceTree = "<group>"; };
 		FF22DD33EE44FF55007788B2 /* SocialService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SocialService.swift; sourceTree = "<group>"; };
@@ -204,6 +216,7 @@
 				D774F0000000000000000A1 /* VideoSheet.swift */,
 				D773F0000000000000000A1 /* VideoPoolView.swift */,
 				C08A4384BC616EBDE1702D74 /* PhotoPoolView.swift */,
+				B00100000000000000000001 /* BulkDeleteSheet.swift */,
 				A61564A55124AA0946A46F09 /* CaptionPoolView.swift */,
 				D5A1000000000000000000A2 /* DumpStylesCard.swift */,
 				473F28E8A98C2B5E91A4C4CA /* DumpCardView.swift */,
@@ -218,6 +231,9 @@
 				FF33EE44FF55006677889900 /* ScrubInstagramSheet.swift */,
 				CC22DD33EE44FF55AA66BB78 /* DumpChatSheet.swift */,
 				D0C0FFEE0000000000000005 /* SignInView.swift */,
+				AC0C00000000000000000042 /* DemoMode.swift */,
+				AC0C00000000000000000022 /* AccountGate.swift */,
+				AC0C00000000000000000012 /* PhoneCodeForm.swift */,
 				D0C0FFEE0000000000000006 /* SyncAccountCard.swift */,
 				D0C0FFEE0000000000000007 /* BugReportSheet.swift */,
 				72B29D6079112B364B7740AA /* PhotoCropView.swift */,
@@ -231,6 +247,7 @@
 				7CDAE5D31CDC43CE3505C7B6 /* Theme.swift */,
 				C0F40CA50033B8B07FFAC959 /* PhotoStorageManager.swift */,
 				D772F0000000000000000A1 /* VideoStore.swift */,
+				AC0C00000000000000000032 /* PinLock.swift */,
 				5FAFC6DDDE09CA03CD99446E /* FormulaEngine.swift */,
 				35245FF235DF426CBE4AC3C9 /* AutoGenFilters.swift */,
 				230A26BB7172434E549C9A9D /* UndoManager.swift */,
@@ -238,6 +255,7 @@
 				D0C0FFEE0000000000000008 /* InstagramExporter.swift */,
 				D0C0FFEE000000000000000A /* PhotoDupes.swift */,
 				D0C0FFEE000000000000000B /* PhotoEXIF.swift */,
+				B00100000000000000000002 /* CropGeometry.swift */,
 				D0C0FFEE000000000000000C /* FriendlyError.swift */,
 			);
 			path = Utilities;
@@ -418,6 +436,10 @@
 				AA22CC33DD44EE55FF660077 /* ScrubService.swift in Sources */,
 				AA22CC33DD44EE55FF6600A1 /* TasteMerge.swift in Sources */,
 				A1A1C0DE0000000000000001 /* AILogic.swift in Sources */,
+				AC0C00000000000000000041 /* DemoMode.swift in Sources */,
+				AC0C00000000000000000031 /* PinLock.swift in Sources */,
+				AC0C00000000000000000021 /* AccountGate.swift in Sources */,
+				AC0C00000000000000000011 /* PhoneCodeForm.swift in Sources */,
 				AA22CC33DD44EE55FF6600B3 /* SocialViews.swift in Sources */,
 				AA22CC33DD44EE55FF6600B2 /* SocialService.swift in Sources */,
 				AA22CC33DD44EE55FF6600B1 /* SocialLogic.swift in Sources */,
@@ -434,6 +456,7 @@
 				F2651D2C2FAA7733009E2389 /* LLMService.swift in Sources */,
 				F2651D2D2FAA7733009E2389 /* ResponsiveGrid.swift in Sources */,
 				8D6DA427EE2682893A8F3B19 /* PhotoPoolView.swift in Sources */,
+				B00100000000000000000011 /* BulkDeleteSheet.swift in Sources */,
 				F09412A62E2FB43EFB3E4BF4 /* CaptionPoolView.swift in Sources */,
 				D5A1000000000000000000B2 /* DumpStylesCard.swift in Sources */,
 				DBF61DCC27BD7EFC2BECBD43 /* DumpCardView.swift in Sources */,
@@ -461,6 +484,7 @@
 				B011D0C00000000000000009 /* Analytics.swift in Sources */,
 				B011D0C0000000000000000A /* PhotoDupes.swift in Sources */,
 				B011D0C0000000000000000B /* PhotoEXIF.swift in Sources */,
+				B00100000000000000000012 /* CropGeometry.swift in Sources */,
 				B011D0C0000000000000000C /* FriendlyError.swift in Sources */,
 				3CCDDD9C8209A2FF11975B67 /* PhotoCropView.swift in Sources */,
 			);

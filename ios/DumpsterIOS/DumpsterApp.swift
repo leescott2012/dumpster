@@ -46,6 +46,7 @@ struct DumpsterApp: App {
                     }
                 }
                 .task {
+                    AccountGate.shared.start()   // optional phone step + PIN lock
                     showRecoveryAlert = library.didRecoverStore
                     AIProfileSync.shared.seedIfNeeded(context: library.container.mainContext)
                     // Dashboard DAU — fire once per launch when already signed in

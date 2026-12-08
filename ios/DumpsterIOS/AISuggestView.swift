@@ -45,6 +45,8 @@ struct AISuggestView: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var existingDumps: [PhotoDump]
     @Query private var allPhotos: [DumpPhoto]
+    @Query(sort: \VideoItem.addedAt, order: .reverse) private var allVideos: [VideoItem]
+    @State private var includeVideos = false
 
     @State private var phase: Phase = .picker
     @State private var isAnalyzing = false
@@ -62,6 +64,8 @@ struct AISuggestView: View {
     /// Refund token for the server-generated dump on screen; spent if the user
     /// leaves or regenerates without creating it (web parity: refund on reject).
     @State private var refundToken: String?
+    /// Categories of the AI dump on screen until it is kept; leaving without keeping it is a "rejected" signal.
+    @State private var unkeptAI: [String]?
     /// Photos from suggestions already shown this session; they go last so a refresh looks at fresh photos.
     @State private var seenPhotoIds: Set<String> = []
     @State private var suggestVariation = 0
@@ -83,6 +87,12 @@ struct AISuggestView: View {
     private var availablePhotos: [DumpPhoto] {
         let usedIDs = Set(existingDumps.flatMap { $0.photoIDs })
         return allPhotos.filter { !usedIDs.contains($0.id) }
+    }
+
+    /// Video Pool videos not already in a dump, newest first.
+    private var availableVideos: [VideoItem] {
+        let usedIDs = Set(existingDumps.flatMap { $0.photoIDs })
+        return allVideos.filter { !usedIDs.contains($0.id) }
     }
 
     /// availablePhotos with the user's advanced filters applied — this is
@@ -118,6 +128,7 @@ struct AISuggestView: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
+                .onAppear { Analytics.track(.featureAutoGen) }
                 .onDisappear { Task { await refundRejected() } }
 
             VStack(spacing: 0) {
@@ -361,6 +372,21 @@ struct AISuggestView: View {
                         .foregroundColor(.white.opacity(0.3))
                 }
 
+                if !availableVideos.isEmpty {
+                    Toggle(isOn: $includeVideos) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Mix in videos from my Video Pool (\(availableVideos.count) available)")
+                                .font(.system(size: 13))
+                                .foregroundColor(.white.opacity(0.8))
+                            Text("Added on this device only — never uploaded.")
+                                .font(.system(size: 11))
+                                .foregroundColor(.white.opacity(0.4))
+                        }
+                    }
+                    .tint(gold)
+                    .padding(.horizontal, 32)
+                }
+
                 AutoGenAdvancedView(
                     filters: $filters,
                     availableCategories: availableFilterCategories,
@@ -450,7 +476,8 @@ struct AISuggestView: View {
                     .padding(.bottom, 8)
 
                 ForEach(Array(clusters.enumerated()), id: \.offset) { i, cluster in
-                    ClusterRow(cluster: cluster, selected: selectedClusters.contains(i)) {
+                    ClusterRow(cluster: cluster, videos: includeVideos ? availableVideos : [],
+                               selected: selectedClusters.contains(i)) {
                         haptic.impactOccurred(intensity: 0.6)
                         if selectedClusters.contains(i) {
                             selectedClusters.remove(i)
@@ -570,6 +597,7 @@ struct AISuggestView: View {
 
     @MainActor
     private func refundRejected() async {
+        if let cats = unkeptAI { unkeptAI = nil; Analytics.learnDump(.learnAutoGenRejected, categories: cats) }
         guard let t = refundToken else { return }
         refundToken = nil
         await LLMService.ServerAI.refundSuggest(t)
@@ -577,7 +605,10 @@ struct AISuggestView: View {
 
     @MainActor
     private func serverClusters(loaded: [(UIImage, URL)], map: [String: String]) async -> [PhotoCluster]? {
-        guard LLMService.ServerAI.isAvailable, CreditManager.shared.canAfford(CreditManager.Cost.aiSuggest) else { return nil }
+        guard LLMService.ServerAI.isAvailable else { return nil }
+        if !CreditManager.shared.canAfford(CreditManager.Cost.aiSuggest) {
+            guard await LLMService.ServerAI.ownKey() != nil else { return nil }   // own key = no credits needed
+        }
         await refundRejected()   // regenerating = rejecting the previous dump
         let byId = Dictionary(allPhotos.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var analyzed: [String: AnalyzedPhoto] = [:]
@@ -605,6 +636,7 @@ struct AISuggestView: View {
             let photos = c.photoIds.compactMap { analyzed[$0] }
             guard photos.count >= 2 else { return nil }
             seenPhotoIds.formUnion(c.photoIds)
+            unkeptAI = photos.map(\.category)
             let cat = Dictionary(grouping: photos, by: { $0.category }).max { $0.value.count < $1.value.count }?.key ?? "LIFESTYLE"
             return [PhotoCluster(title: c.name, category: cat, photos: photos, fromAI: true)]
         } catch {
@@ -617,6 +649,7 @@ struct AISuggestView: View {
 
     private func createDumps() {
         refundToken = nil   // kept — no refund
+        unkeptAI = nil
         isCreating = true
         appState.showStatus("Creating dump...", duration: 10)
 
@@ -665,7 +698,9 @@ struct AISuggestView: View {
             //    arrangePhotos picks the best photo for each slot based on category scores.
             // The AI already ordered its picks; the formula only arranges on-device results.
             let arranged = cluster.fromAI ? resolvedPhotos : FormulaEngine.arrangePhotos(resolvedPhotos)
-            let photoIDs = arranged.map { $0.id }
+            var photoIDs = arranged.map { $0.id }
+            // Added here, after any AI call: videos never leave the device.
+            if includeVideos { photoIDs = AILogic.mixVideos(photoIDs, availableVideos.map(\.id)) }
 
             // 3. Vibe check on the real arranged photos (not stubs).
             let vibe = FormulaEngine.checkColorTemp(arranged) ? nil : "mismatch"
@@ -683,6 +718,7 @@ struct AISuggestView: View {
                 titleApproved: nil
             )
             modelContext.insert(dump)
+            Analytics.learnDump(.learnAutoGenKept, categories: arranged.map(\.category))
             nextNum += 1
 
             // Captions are still keyed by the Vision cluster.title (since they were generated
@@ -713,10 +749,19 @@ struct AISuggestView: View {
 
 struct ClusterRow: View {
     let cluster: PhotoCluster
+    var videos: [VideoItem] = []
     let selected: Bool
     let onTap: () -> Void
 
     private let gold = Color(red: 200/255, green: 169/255, blue: 110/255)
+
+    /// Photo filenames and video ids in the order the dump will have them.
+    private var preview: [String] { AILogic.mixVideos(cluster.photos.map(\.filename), videos.map(\.id)) }
+
+    private var videoNote: String {
+        let n = preview.count - cluster.photos.count
+        return n == 0 ? "" : " + \(n) video\(n == 1 ? "" : "s")"
+    }
 
     var body: some View {
         Button(action: onTap) {
@@ -726,7 +771,7 @@ struct ClusterRow: View {
                         Text(cluster.title)
                             .font(.system(size: 17, weight: .bold))
                             .foregroundColor(.white)
-                        Text("\(cluster.photos.count) photos \u{00B7} \(cluster.category)")
+                        Text("\(cluster.photos.count) photos\(videoNote) \u{00B7} \(cluster.category)")
                             .font(.system(size: 11))
                             .foregroundColor(.white.opacity(0.4))
                             .tracking(1)
@@ -739,12 +784,19 @@ struct ClusterRow: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
-                        ForEach(Array(cluster.photos.prefix(8).enumerated()), id: \.offset) { _, photo in
-                            Image(uiImage: photo.image)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 72, height: 96)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                        ForEach(Array(preview.prefix(10).enumerated()), id: \.offset) { _, name in
+                            Group {
+                                if let video = videos.first(where: { $0.id == name }) {
+                                    VideoThumb(url: video.thumbURL)
+                                        .overlay(Image(systemName: "play.circle.fill").foregroundColor(.white))
+                                } else if let photo = cluster.photos.first(where: { $0.filename == name }) {
+                                    Image(uiImage: photo.image)
+                                        .resizable()
+                                        .scaledToFill()
+                                }
+                            }
+                            .frame(width: 72, height: 96)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
                         }
                     }
                 }

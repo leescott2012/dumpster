@@ -59,7 +59,7 @@ struct SyncAccountCard: View {
                 .disabled(isSyncing)
             }
 
-            Text(auth.userEmail ?? "")
+            Text(auth.accountName ?? "")
                 .font(.system(size: 12))
                 .foregroundColor(.white.opacity(0.4))
 

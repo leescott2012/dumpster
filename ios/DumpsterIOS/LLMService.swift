@@ -18,9 +18,17 @@ enum AIConsent {
         var errorDescription: String? { "AI is off until you allow it. Try again in a moment and tap Allow." }
     }
 
-    static func require() async throws { if !(await ask()) { throw Declined() } }
+    struct SamplePhotos: LocalizedError {
+        var errorDescription: String? { "These are demo photos. Sign in or upload your own to use AI." }
+    }
+
+    static func require() async throws {
+        if Library.shared.isDemo { throw SamplePhotos() }
+        if !(await ask()) { throw Declined() }
+    }
 
     static func ask() async -> Bool {
+        if Library.shared.isDemo { return false }   // sample photos never go to AI
         if UserDefaults.standard.bool(forKey: key) { return true }
         // A batch of requests right after "Not now" must not ask again for each one.
         if let d = declinedAt, Date().timeIntervalSince(d) < 30 { return false }
@@ -59,7 +67,7 @@ enum AIConsent {
 // MARK: - Unified Multi-Provider LLM Service
 
 /// Routes AI requests to whichever LLM provider has a valid API key configured.
-/// Supports OpenAI, Claude (Anthropic), Gemini (Google), Manus, and Perplexity.
+/// Supports OpenAI, Claude (Anthropic), Gemini (Google), OpenRouter, Manus, and Perplexity.
 
 final class LLMService: ObservableObject {
 
@@ -81,6 +89,7 @@ final class LLMService: ObservableObject {
         case openai     = "OpenAI"
         case claude     = "Claude"
         case gemini     = "Gemini"
+        case openrouter = "OpenRouter"
         case manus      = "Manus"
         case perplexity = "Perplexity"
 
@@ -92,6 +101,7 @@ final class LLMService: ObservableObject {
             case .openai:     return "brain.head.profile"
             case .claude:     return "sparkle"
             case .gemini:     return "diamond"
+            case .openrouter: return "arrow.triangle.branch"
             case .manus:      return "hand.raised"
             case .perplexity: return "magnifyingglass.circle"
             }
@@ -102,6 +112,7 @@ final class LLMService: ObservableObject {
             case .openai:     return "gpt-4.1-mini"
             case .claude:     return "claude-opus-4-5"
             case .gemini:     return "gemini-2.5-flash"
+            case .openrouter: return "google/gemini-2.5-flash"
             case .manus:      return "manus-1"
             case .perplexity: return "sonar"
             }
@@ -115,6 +126,8 @@ final class LLMService: ObservableObject {
                 return ["claude-opus-4-5", "claude-sonnet-4-5", "claude-3-5-sonnet-20241022", "claude-3-5-haiku-20241022"]
             case .gemini:
                 return ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash", "gemini-1.5-pro"]
+            case .openrouter:
+                return ["google/gemini-2.5-flash", "openai/gpt-4o-mini", "anthropic/claude-sonnet-4.5"]
             case .manus:
                 return ["manus-1", "manus-lite"]
             case .perplexity:
@@ -127,6 +140,7 @@ final class LLMService: ObservableObject {
             case .openai:     return "https://api.openai.com/v1/chat/completions"
             case .claude:     return "https://api.anthropic.com/v1/messages"
             case .gemini:     return "https://generativelanguage.googleapis.com/v1beta"
+            case .openrouter: return "https://openrouter.ai/api/v1/chat/completions"
             case .manus:      return "https://api.manus.im/v1/chat/completions"
             case .perplexity: return "https://api.perplexity.ai/chat/completions"
             }
@@ -137,6 +151,7 @@ final class LLMService: ObservableObject {
             case .openai:     return "sk-"
             case .claude:     return "sk-ant-"
             case .gemini:     return "AI"
+            case .openrouter: return "sk-or-"
             case .manus:      return ""
             case .perplexity: return "pplx-"
             }
@@ -147,6 +162,7 @@ final class LLMService: ObservableObject {
             case .openai:     return "sk-..."
             case .claude:     return "sk-ant-..."
             case .gemini:     return "AIza..."
+            case .openrouter: return "sk-or-..."
             case .manus:      return "manus-..."
             case .perplexity: return "pplx-..."
             }
@@ -351,7 +367,7 @@ final class LLMService: ObservableObject {
     // MARK: - Provider Selection
 
     func preferredProvider() -> LLMProvider? {
-        let priority: [LLMProvider] = [.claude, .manus, .openai, .gemini, .perplexity]
+        let priority: [LLMProvider] = [.claude, .manus, .openai, .gemini, .openrouter, .perplexity]
         return priority.first { hasAPIKey(for: $0) }
     }
 
@@ -378,7 +394,7 @@ final class LLMService: ObservableObject {
         let model = modelOverride ?? selectedModel(for: provider)
 
         switch provider {
-        case .openai, .manus, .perplexity:
+        case .openai, .openrouter, .manus, .perplexity:
             return try await callOpenAICompatible(endpoint: provider.apiEndpoint, apiKey: key, model: model, request: request)
         case .claude:
             return try await callClaude(apiKey: key, model: model, request: request)
@@ -521,7 +537,7 @@ final class LLMService: ObservableObject {
         if !aboutText.isEmpty { user += "\nUser instructions (follow these carefully):\n\(aboutText)" }
 
         // ponytail: Manus and Perplexity stay text-only (image support unconfirmed).
-        let seesPhotos = preferredProvider().map { [.claude, .openai, .gemini].contains($0) } ?? false
+        let seesPhotos = preferredProvider().map { [.claude, .openai, .gemini, .openrouter].contains($0) } ?? false
         let images = seesPhotos ? photos.compactMap { $0.dataURL.components(separatedBy: ",").last } : []
         if !images.isEmpty { user += "\nThe photos are attached. Let what you see guide the captions." }
 
@@ -805,7 +821,10 @@ final class LLMService: ObservableObject {
         vibe: String?,
         tasteBlock: String = ""
     ) async throws -> DumpChatResponse {
-        if !hasAnyAPIKey {
+        // Like the web: a verified key goes to the server with the request. Signed out, or a
+        // key the server can't use (Manus, Perplexity, rejected) → straight to that provider.
+        let serverUsesKey = await ServerAI.ownKey() != nil
+        if serverUsesKey || !hasAnyAPIKey {
             guard await ServerAI.isAvailable else { throw LLMError.noAPIKey }
             return try await serverChat(dumpTitle: dumpTitle, dumpPhotos: dumpPhotos, poolPhotos: poolPhotos,
                                         history: history, message: message, vibe: vibe, tasteBlock: tasteBlock)
@@ -946,6 +965,43 @@ final class LLMService: ObservableObject {
         /// Spent via refundSuggest() if the user discards the dump instead of creating it.
         @MainActor static var lastSuggestRefundToken: String?
 
+        /// The user's own key, picked like web getAiHeaders: Claude, Gemini, OpenAI, OpenRouter,
+        /// and only once /api/api-key-test says it is verified. Formats mirror server/userKey.ts.
+        /// nil when signed out, so the key is never sent without an account to use it.
+        @MainActor static func ownKey() async -> (provider: String, key: String)? {
+            let order: [(String, LLMProvider, String)] = [
+                ("anthropic", .claude, "^sk-ant-[A-Za-z0-9_-]{20,300}$"),
+                ("gemini", .gemini, "^AIza[A-Za-z0-9_-]{30,100}$"),
+                ("openai", .openai, "^sk-(?!ant-|or-)[A-Za-z0-9_-]{20,300}$"),
+                ("openrouter", .openrouter, "^sk-or-[A-Za-z0-9_-]{20,300}$"),
+            ]
+            for (name, provider, format) in order {
+                let key = LLMService.shared.apiKey(for: provider).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard key.range(of: format, options: .regularExpression) != nil else { continue }
+                if await isVerified(name, key) { return (name, key) }
+            }
+            return nil
+        }
+
+        @MainActor private static var checkedKeys: [String: Bool] = [:]   // memory only, never saved
+
+        @MainActor private static func isVerified(_ provider: String, _ key: String) async -> Bool {
+            if let known = checkedKeys[key] { return known }
+            await AuthManager.shared.refreshIfStale()
+            guard let jwt = AuthManager.shared.jwt else { return false }
+            var req = URLRequest(url: baseURL.appendingPathComponent("api/api-key-test"))
+            req.httpMethod = "POST"
+            req.timeoutInterval = 12
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.setValue("Bearer \(jwt)", forHTTPHeaderField: "Authorization")
+            req.httpBody = try? JSONSerialization.data(withJSONObject: ["provider": provider, "key": key])
+            guard let (data, _) = try? await URLSession.shared.data(for: req),
+                  let status = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["status"] as? String,
+                  status != "unreachable" else { return false }   // not cached: try again next time
+            checkedKeys[key] = status == "verified"
+            return status == "verified"
+        }
+
         static func refundSuggest(_ token: String) async {
             _ = try? await post("ai-suggest-refund", ["token": token], timeout: 20)
         }
@@ -963,6 +1019,11 @@ final class LLMService: ObservableObject {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.setValue("Bearer \(jwt)", forHTTPHeaderField: "Authorization")
             req.markBeta()
+            // Auto Gen and Valet run on the user's own key when they have one (no credits charged).
+            if path == "ai-suggest" || path == "ai-chat", let own = await ownKey() {
+                req.setValue(own.key, forHTTPHeaderField: "x-api-key")
+                req.setValue(own.provider, forHTTPHeaderField: "x-api-provider")
+            }
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
             let data: Data, response: URLResponse
             do {

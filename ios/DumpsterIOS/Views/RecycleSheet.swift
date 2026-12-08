@@ -69,6 +69,7 @@ struct RecycleSheet: View {
         .presentationDetents([.fraction(0.8), .large])
         .presentationDragIndicator(.hidden)
         .preferredColorScheme(.dark)
+        .onAppear { Analytics.track(.featureRecycle) }
     }
 
     // MARK: - Header
@@ -267,6 +268,9 @@ struct RecycleSheet: View {
         undoManager.pushSnapshot(photos: allPhotos, dumps: dumps)
         dump.photoIDs[idx] = newId
         try? modelContext.save()
+        if let new = allPhotos.first(where: { $0.id == newId }) {
+            Analytics.track(.learnRecycle, metadata: ["out": photo.category, "in": new.category])
+        }
         HapticManager.shared.playTick()
         appState.showStatus("Photo swapped. Tap undo in the top bar to revert.")
         dismiss()
@@ -274,7 +278,8 @@ struct RecycleSheet: View {
 
     @MainActor
     private func aiPick() async {
-        guard !pool.isEmpty, let idx = dump.photoIDs.firstIndex(of: photo.id) else { return }
+        // Position among stills only: videos are never described to the AI.
+        guard !pool.isEmpty, let idx = dumpPhotos.firstIndex(where: { $0.id == photo.id }) else { return }
         phase = .aiLoading
         outOfCredits = false
         do {

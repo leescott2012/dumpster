@@ -13,6 +13,7 @@ struct PhotoPoolView: View {
     let allDumps: [PhotoDump]
 
     @State private var showSearchField = false
+    @State private var showBulkDelete = false
     @ObservedObject private var labelMgr = LabelHealthManager.shared
     @State private var freeScanNotice: String? = nil
     @State private var pickerItems: [PhotosPickerItem] = []
@@ -129,7 +130,8 @@ struct PhotoPoolView: View {
         allPhotos.filter { $0.starred && !VideoStore.isVideoPath($0.localPath) && !usedPhotoIDs.contains($0.id) }.count
     }
 
-    private var unusedCount: Int { allPhotos.count - usedPhotoIDs.count }
+    /// Dumps also hold video ids, so count only the photos among them.
+    private var inDumpsCount: Int { let used = usedPhotoIDs; return allPhotos.filter { used.contains($0.id) }.count }
 
     private var heroHeader: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -146,10 +148,24 @@ struct PhotoPoolView: View {
                 .padding(.horizontal, 14)
 
             HStack(alignment: .center) {
-                Text("\(unusedCount) available · \(usedPhotoIDs.count) in dumps")
+                Text("\(allPhotos.count - inDumpsCount) available · \(inDumpsCount) in dumps")
                     .font(.system(size: 13))
                     .foregroundColor(Theme.text2(appState.colorMode, cs))
                 Spacer()
+                // Used photos are read-only here, as on the web.
+                if !filteredPhotos.isEmpty && appState.addingToDumpId == nil && !appState.activeFilters.contains(.used) {
+                    Button { showBulkDelete = true } label: {
+                        Label("Select to Delete", systemImage: "trash")
+                            .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .foregroundColor(Theme.text2(appState.colorMode, cs))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(Theme.bg2(appState.colorMode, cs))
+                            .clipShape(Capsule())
+                    }
+                }
                 ScanButton(isRescanning: isRescanning) { rescanAll(useServer: $0) }
             }
             .padding(.horizontal, 14)
@@ -160,6 +176,10 @@ struct PhotoPoolView: View {
                 .padding(.top, 4)
         }
         .padding(.top, 4)
+        .sheet(isPresented: $showBulkDelete) {
+            BulkDeleteSheet(photos: filteredPhotos, dumps: allDumps)
+                .environmentObject(appState)
+        }
         .alert("Free first scan", isPresented: Binding(get: { freeScanNotice != nil }, set: { if !$0 { freeScanNotice = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(freeScanNotice ?? "") }
@@ -471,8 +491,7 @@ struct PhotoPoolView: View {
                     onRemoveFromDump: nil,
                     onDelete: {
                         HapticManager.shared.playRemove()
-                        modelContext.delete(photo)
-                        try? modelContext.save()
+                        deletePoolPhotos([photo], from: allDumps, context: modelContext)
                     },
                     onCrop: {
                         appState.cropPhotoId = photo.id
@@ -482,6 +501,10 @@ struct PhotoPoolView: View {
                         try? modelContext.save()
                     }
                 )
+                .onDrag {   // drag onto a dump
+                    appState.draggingItemId = photo.id
+                    return NSItemProvider(object: photo.id as NSString)
+                }
                 .overlay(
                     Group {
                         // PhotoCardView already renders its own centered
@@ -563,9 +586,11 @@ struct PhotoPoolView: View {
 }
 
 /// Shared import path (pool picker + onboarding): saves original bytes + EXIF into the pool.
-@MainActor
-func importPickedPhotoItems(_ items: [PhotosPickerItem], into modelContext: ModelContext) async {
-    var added = 0
+/// Returns the new photo ids in pick order.
+@MainActor @discardableResult
+func importPickedPhotoItems(_ items: [PhotosPickerItem], into context: ModelContext) async -> [String] {
+    var modelContext = context
+    var added: [String] = []
     // Batches of 50: each batch's Data/decoded buffers are released (autoreleasepool)
     // and saved before the next starts, so a big pick doesn't balloon memory.
     let batchSize = 50
@@ -582,12 +607,17 @@ func importPickedPhotoItems(_ items: [PhotosPickerItem], into modelContext: Mode
                 PhotoEXIF.populate(p, from: data)
                 return p
             }
-            if let photo { modelContext.insert(photo); added += 1 }
+            if let photo {
+                modelContext = Library.shared.userContext(modelContext)   // ends the demo
+                modelContext.insert(photo)
+                added.append(photo.id)
+            }
         }
         try? modelContext.save()
     }
     // Dashboard: photos landed in the pool.
-    if added > 0 { Analytics.track(.photoUploaded, metadata: ["count": added]) }
+    if !added.isEmpty { Analytics.track(.photoUploaded, metadata: ["count": added.count]) }
+    return added
 }
 
 /// Blur/opacity/upward-offset entrance, replayed each time the view re-appears —

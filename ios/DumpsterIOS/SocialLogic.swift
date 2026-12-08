@@ -58,7 +58,7 @@ enum SocialLogic {
         return out
     }
 
-    enum NavTarget: Equatable { case connections, dm(String), taste, credits }
+    enum NavTarget: Equatable { case connections, dm(String), taste, credits, tip(String) }
 
     /// Notification links -> in-app targets (same link strings the server writes).
     static func parseLink(_ link: String?) -> NavTarget? {
@@ -68,6 +68,7 @@ enum SocialLogic {
             if id.count == 36, id.allSatisfy({ $0.isHexDigit || $0 == "-" }) { return .dm(id) }
             return nil
         }
+        if link.hasPrefix("/tip/") { return .tip(String(link.dropFirst("/tip/".count))) }
         switch link {
         case "/connections": return .connections
         case "/taste": return .taste
@@ -95,7 +96,7 @@ enum AccountSlots {
         "ai_style_profile", "ai_engagement_playbook", "ai_rules", "dump_styles", "active_dump_style",
         "active_scrub_id", "ig_handle", "dumpster_ig_handle", "ig_handle_pushed_value", "ig_pending_day",
         "ig_pending_unsynced", "custom_labels", "label_health_v1", "cloud_pulled_ids", "exifBackfillTried",
-        "llm_caption_style", "dumpster_ai_consent",
+        "llm_caption_style", "dumpster_ai_consent", "tip_used_events",
     ]
 
     /// The account that was here before libraries were split keeps the original store.
@@ -113,22 +114,62 @@ enum AccountSlots {
     }
 }
 
+// MARK: - Tip how-tos (what a TIP in the bell opens; web TipSheet + lib/tipGuides)
+
+struct TipGuide: Identifiable {
+    let id: String          // matches the server's /tip/<id>
+    let title: String
+    let body: String
+    let steps: [String]     // worded for the iPhone screens
+    var canTry = false
+
+    static let all: [TipGuide] = [
+        TipGuide(id: "autogen", title: "Auto Gen builds a dump for you", body: "One tap turns your pool into a ready-to-post carousel.",
+                 steps: ["Add photos to your pool.", "Tap Auto-Generate under your dumps.", "Pick how many photos or leave it on Auto, then generate. Not feeling it? Close without creating it and the credits come back."], canTry: true),
+        TipGuide(id: "valet", title: "Ask Valet to rearrange a dump", body: "Tap \u{22EF} on a dump, pick Valet, and tell it what you want.",
+                 steps: ["Tap the \u{22EF} button on a dump.", "Choose Valet.", "Type what you want: “move the car shot first”, “swap the 3rd photo”, “make it moodier”."]),
+        TipGuide(id: "captions", title: "Get captions written for you", body: "Open any dump's \u{22EF} menu and generate captions in your style.",
+                 steps: ["Tap the \u{22EF} button on a dump.", "Choose Generate Captions.", "Pick a tone and generate. Thumbs-up the ones you love in the Captions tab and the AI learns your voice."], canTry: true),
+        TipGuide(id: "igscrub", title: "Borrow a style with Instagram Scrub", body: "Scrub any public account and save its style as a Dump Style.",
+                 steps: ["Open the menu, then AI Tools.", "Tap Scrub Instagram and enter any public account.", "Pull its photos into your pool and save its look as a Dump Style."], canTry: true),
+        TipGuide(id: "recycle", title: "Recycle swaps a photo", body: "Select a photo, tap \u{22EF}, then Recycle for a fresh one from your pool.",
+                 steps: ["Tap a photo in a dump.", "Tap its \u{22EF} button.", "Choose Recycle. It swaps in a fresh photo from your pool, same spot."]),
+        TipGuide(id: "export", title: "Export a dump as slides", body: "Download your dump ready to post, in order.",
+                 steps: ["Tap the \u{22EF} button on a dump.", "Choose Export / Share.", "Save the slides in order, ready to post."]),
+        TipGuide(id: "video", title: "Add videos to your Video Pool", body: "Videos stay on your device only, never uploaded.",
+                 steps: ["Open the Videos tab in your pool.", "Add videos from your phone. They stay on your device and never upload.", "Tap one to trim it, then save or share the copy."]),
+        TipGuide(id: "friends", title: "Add friends and peek at their dumps", body: "Open Friends to connect, comment and message.",
+                 steps: ["Tap the Friends button at the top.", "Search a username and send a request.", "Once they accept you can see their public dumps, comment and message."], canTry: true),
+    ]
+
+    /// By link, or by title for tips sent before they carried a link.
+    static func forNotification(type: String, title: String, link: String?) -> TipGuide? {
+        if case .tip(let id) = SocialLogic.parseLink(link) { return all.first { $0.id == id } }
+        guard type == "tip", link == nil else { return nil }
+        return all.first { "TIP: " + $0.title == title }
+    }
+}
+
 // MARK: - Daily tips (wording matches web shared/notifications.ts TIPS)
 
 enum DailyTips {
-    static let all: [(title: String, body: String)] = [
-        ("Auto Gen builds a dump for you", "One tap turns your pool into a ready-to-post carousel."),
-        ("Ask Valet to rearrange a dump", "Tap \u{22EF} on a dump, pick Valet, and tell it what you want."),
-        ("Get captions written for you", "Open any dump's \u{22EF} menu and generate captions in your style."),
-        ("Borrow a style with Instagram Scrub", "Scrub any public account and save its style as a Dump Style."),
-        ("Recycle swaps a photo", "Select a photo, tap \u{22EF}, then Recycle for a fresh one from your pool."),
-        ("Send a dump to Instagram", "Open a dump's menu to hand it off, in order, ready to post."),
-        ("Add videos to your Video Pool", "Videos stay on your device only, never uploaded."),
-        ("Add friends and peek at their dumps", "Open Friends to connect, comment and message."),
+    static let all: [(event: String, title: String, body: String)] = [
+        ("feature_autogen", "Auto Gen builds a dump for you", "One tap turns your pool into a ready-to-post carousel."),
+        ("feature_valet", "Ask Valet to rearrange a dump", "Tap \u{22EF} on a dump, pick Valet, and tell it what you want."),
+        ("feature_captions", "Get captions written for you", "Open any dump's \u{22EF} menu and generate captions in your style."),
+        ("feature_igscrub", "Borrow a style with Instagram Scrub", "Scrub any public account and save its style as a Dump Style."),
+        ("feature_recycle", "Recycle swaps a photo", "Select a photo, tap \u{22EF}, then Recycle for a fresh one from your pool."),
+        ("dump_exported", "Send a dump to Instagram", "Open a dump's menu to hand it off, in order, ready to post."),
+        ("feature_video", "Add videos to your Video Pool", "Videos stay on your device only, never uploaded."),
+        ("feature_friends", "Add friends and peek at their dumps", "Open Friends to connect, comment and message."),
     ]
 
-    /// Moves on one tip each day and starts over after the last, so it never runs out.
-    static func today(_ date: Date = Date(), calendar: Calendar = .current) -> (title: String, body: String) {
-        all[(calendar.ordinality(of: .day, in: .era, for: date) ?? 0) % all.count]
+    /// Moves on one tip each day among the features not tried yet. Once all are tried it
+    /// rotates through everything again, so it never runs out.
+    static func today(_ date: Date = Date(), calendar: Calendar = .current,
+                      used: Set<String> = []) -> (event: String, title: String, body: String) {
+        let unused = all.filter { !used.contains($0.event) }
+        let tips = unused.isEmpty ? all : unused
+        return tips[(calendar.ordinality(of: .day, in: .era, for: date) ?? 0) % tips.count]
     }
 }

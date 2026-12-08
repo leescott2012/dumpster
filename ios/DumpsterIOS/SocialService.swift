@@ -40,6 +40,7 @@ struct AppNotification: Identifiable, Equatable {
         case "referral_reward": return "gift"
         case "credits_low": return "bitcoinsign.circle"
         case "reminder": return "clock"
+        case "tip": return "lightbulb"
         case "admin_broadcast": return "megaphone"
         default: return "bell"
         }
@@ -205,7 +206,7 @@ final class SocialStore: ObservableObject {
         case .dm(let id): openThreadWith = id; openFriends = true
         case .taste: openTasteProfile = true
         case .credits: openCredits = true
-        case nil: break
+        case .tip, nil: break   // the bell shows the how-to itself
         }
     }
 
@@ -233,12 +234,22 @@ final class SocialStore: ObservableObject {
         return s(0, 8) + "-" + s(8, 12) + "-5" + s(13, 16) + "-" + variant + s(18, 20) + "-" + s(20, 32)
     }
 
+    /// The account copy's public flag; nil when this dump isn't in the account. Read-only.
+    func cloudVisibility(dumpId: String) async -> Bool? {
+        await AuthManager.shared.refreshIfStale()
+        guard let uid = AuthManager.shared.userId, let jwt = AuthManager.shared.jwt,
+              let data = try? await SupabaseClient.shared.get(
+                table: "dumps", query: "select=public&id=eq.\(Self.cloudDumpId(dumpId))&user_id=eq.\(uid)", jwt: jwt),
+              let row = SupabaseClient.firstRow(data) else { return nil }
+        return row["public"] as? Bool ?? false
+    }
+
     /// Owner-only server-side. Throws a readable error; callers revert their optimistic flip.
     func setDumpPublic(dumpId: String, isPublic: Bool) async throws {
         do {
             _ = try await call("PATCH", "dump-visibility", body: ["dumpId": Self.cloudDumpId(dumpId), "public": isPublic])
         } catch let e as SocialError where e.message.hasPrefix("Dump not found") {
-            // ponytail: iOS does not push dumps to the cloud yet (see PR), so a device-only dump has no row to flag.
+            // The account copy was deleted since the row was read.
             throw SocialError(message: "This dump isn't in your cloud account yet, so it can't be shared.")
         }
     }
@@ -296,6 +307,16 @@ final class SocialStore: ObservableObject {
     func respond(_ row: FriendRow, accept: Bool) async {
         _ = try? await call("PATCH", "connections", body: ["id": row.connectionId, "status": accept ? "accepted" : "declined"])
         await loadFriends()
+    }
+
+    /// Part of a username is enough; `fuzzy` means these are close spellings, not matches.
+    func searchUsers(_ q: String) async throws -> (results: [SocialProfile], fuzzy: Bool) {
+        let j = try await call("GET", "connections", query: ["mode": "search", "q": q])
+        let found = (j["results"] as? [[String: Any]] ?? []).compactMap { o -> SocialProfile? in
+            guard let id = o["id"] as? String else { return nil }
+            return SocialProfile(id: id, username: o["username"] as? String, avatarColor: o["avatar_color"] as? String, avatarIcon: o["avatar_icon"] as? String)
+        }
+        return (found, j["fuzzy"] as? Bool ?? false)
     }
 
     func addFriend(username: String) async throws {

@@ -227,7 +227,7 @@ struct SettingsView: View {
                         sectionHeader("ACCOUNT")
 
                         VStack(alignment: .leading, spacing: 12) {
-                            Text(auth.userEmail ?? "")
+                            Text(auth.accountName ?? "")
                                 .font(.system(size: 13))
                                 .foregroundColor(.white.opacity(0.4))
 

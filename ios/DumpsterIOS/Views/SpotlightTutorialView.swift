@@ -54,6 +54,8 @@ struct SpotlightTutorialView: View {
 
     @State private var step = -1 // -1 = welcome card
     @State private var missing = false
+    @State private var showSignIn = false
+    @ObservedObject private var auth = AuthManager.shared
 
     private let gold = Color(red: 0.784, green: 0.663, blue: 0.431)
 
@@ -106,16 +108,19 @@ struct SpotlightTutorialView: View {
             }
         }
         .ignoresSafeArea()
+        .sheet(isPresented: $showSignIn) { SignInView().presentationDetents([.large]) }
         .onReceive(NotificationCenter.default.publisher(for: .tourTapped)) { note in
             guard step >= 0, let raw = note.object as? String, raw == steps[step].target?.rawValue else { return }
             advanceSoon()
         }
         .task(id: step) {
             missing = false
-            if step >= 0, steps[step].target == nil { missing = true; return }   // info-only step: Next right away
-            if step >= 0, steps[step].target == .pool { appState.scrollToPool = UUID() }
+            guard step >= 0 else { return }
+            if steps[step].target == nil { missing = true; return }   // info-only step: Next right away
+            if steps[step].target == .pool { appState.scrollToPool = UUID() }
+            // Every step gets a Next after a moment: a target can be off screen or ignore the tap.
             try? await Task.sleep(nanoseconds: 2_500_000_000)
-            if step >= 0, let t = steps[step].target, anchors[t] == nil { missing = true }
+            if !Task.isCancelled { missing = true }
         }
     }
 
@@ -130,11 +135,17 @@ struct SpotlightTutorialView: View {
                 Text("A 1-minute tour. Tap the glowing spots to learn by doing.")
                     .font(.system(size: 14)).foregroundColor(.white.opacity(0.7))
                     .multilineTextAlignment(.center)
-                Button { withAnimation { step = 0 } } label: {
-                    Text("Start the tour")
+                // Signed out: the account comes first. Signing in leads to setup, then back here.
+                Button { if auth.isSignedIn { withAnimation { step = 0 } } else { showSignIn = true } } label: {
+                    Text(auth.isSignedIn ? "Start the tour" : "Create your account")
                         .font(.system(size: 14, weight: .heavy)).foregroundColor(.black)
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
                         .background(gold).clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                // App Review 5.1.1(v): an account can't be forced for features that work without one.
+                if !auth.isSignedIn {
+                    Button("Not now, show me around") { withAnimation { step = 0 } }
+                        .font(.system(size: 12, weight: .semibold)).foregroundColor(.white.opacity(0.5))
                 }
             }
             .padding(28).frame(maxWidth: 340)
@@ -234,7 +245,12 @@ struct SpotlightTutorialView: View {
             // Last step ("Invite a friend"): open the credits sheet whether reached by tapping the pill or Next.
             if AuthManager.shared.isSignedIn { CreditManager.shared.showOutOfCredits = true }
             dismiss()
-        } else { withAnimation(.easeInOut(duration: 0.2)) { step += 1 } }
+        } else {
+            withAnimation(.easeInOut(duration: 0.2)) { step += 1 }
+            // Skipping ahead with Next must not leave the menu covering the next target.
+            let inMenu: [TourTarget] = [.cabinetAI, .yourStyle, .scrub, .dumpStyles, .cabinetBack, .cabinetClose]
+            if let t = steps[step].target, !inMenu.contains(t) { appState.showFileCabinet = false }
+        }
     }
 
     private func dismiss() {

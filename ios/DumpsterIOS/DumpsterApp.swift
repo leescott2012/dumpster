@@ -22,6 +22,7 @@ struct DumpsterApp: App {
             ContentView()
                 .ignoresSafeArea()
                 .environmentObject(AuthManager.shared)
+                .modelContainer(library.container)
                 .id(ObjectIdentifier(library.container))   // another account: rebuild the screen on its library
                 // Handle Supabase magic link deep link:
                 // dumpster://auth/callback?token_hash=...&type=magiclink

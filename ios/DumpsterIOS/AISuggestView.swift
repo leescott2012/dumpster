@@ -494,7 +494,10 @@ struct AISuggestView: View {
                 let scale = min(maxDim / original.size.width, maxDim / original.size.height, 1.0)
                 if scale < 1.0 {
                     let newSize = CGSize(width: original.size.width * scale, height: original.size.height * scale)
-                    let renderer = UIGraphicsImageRenderer(size: newSize)
+                    // Scale 1: the default is the screen's 3x, which made uploads too big for the server (413).
+                    let format = UIGraphicsImageRendererFormat.default()
+                    format.scale = 1
+                    let renderer = UIGraphicsImageRenderer(size: newSize, format: format)
                     thumbnail = renderer.image { _ in original.draw(in: CGRect(origin: .zero, size: newSize)) }
                 } else {
                     thumbnail = original

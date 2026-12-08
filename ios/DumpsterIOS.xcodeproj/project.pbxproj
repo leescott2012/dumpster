@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AC0C00000000000000000041 /* DemoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0C00000000000000000042 /* DemoMode.swift */; };
 		AC0C00000000000000000031 /* PinLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0C00000000000000000032 /* PinLock.swift */; };
 		AC0C00000000000000000021 /* AccountGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0C00000000000000000022 /* AccountGate.swift */; };
 		AC0C00000000000000000011 /* PhoneCodeForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0C00000000000000000012 /* PhoneCodeForm.swift */; };
@@ -88,6 +89,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		AC0C00000000000000000042 /* DemoMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoMode.swift; sourceTree = "<group>"; };
 		AC0C00000000000000000032 /* PinLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinLock.swift; sourceTree = "<group>"; };
 		AC0C00000000000000000022 /* AccountGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountGate.swift; sourceTree = "<group>"; };
 		AC0C00000000000000000012 /* PhoneCodeForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneCodeForm.swift; sourceTree = "<group>"; };
@@ -224,6 +226,7 @@
 				FF33EE44FF55006677889900 /* ScrubInstagramSheet.swift */,
 				CC22DD33EE44FF55AA66BB78 /* DumpChatSheet.swift */,
 				D0C0FFEE0000000000000005 /* SignInView.swift */,
+				AC0C00000000000000000042 /* DemoMode.swift */,
 				AC0C00000000000000000022 /* AccountGate.swift */,
 				AC0C00000000000000000012 /* PhoneCodeForm.swift */,
 				D0C0FFEE0000000000000006 /* SyncAccountCard.swift */,
@@ -427,6 +430,7 @@
 				AA22CC33DD44EE55FF660077 /* ScrubService.swift in Sources */,
 				AA22CC33DD44EE55FF6600A1 /* TasteMerge.swift in Sources */,
 				A1A1C0DE0000000000000001 /* AILogic.swift in Sources */,
+				AC0C00000000000000000041 /* DemoMode.swift in Sources */,
 				AC0C00000000000000000031 /* PinLock.swift in Sources */,
 				AC0C00000000000000000021 /* AccountGate.swift in Sources */,
 				AC0C00000000000000000011 /* PhoneCodeForm.swift in Sources */,

@@ -198,8 +198,9 @@ struct VideoPoolView: View {
 
     private func add(_ fileURL: URL, name: String) async {
         let item = await VideoStore.makeItem(fileURL: fileURL, name: name)
-        modelContext.insert(item)
-        try? modelContext.save()
+        let context = Library.shared.userContext(modelContext)   // ends the demo
+        context.insert(item)
+        try? context.save()
     }
 }
 

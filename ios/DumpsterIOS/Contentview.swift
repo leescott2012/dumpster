@@ -186,6 +186,7 @@ struct ContentView: View {
                     .transition(.opacity)
             }
         }
+        .modifier(DemoOverlay(appState: appState))   // sample-content welcome + banner
         .onAppear {
             isExpanded = true
         }

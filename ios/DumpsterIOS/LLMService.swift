@@ -18,9 +18,17 @@ enum AIConsent {
         var errorDescription: String? { "AI is off until you allow it. Try again in a moment and tap Allow." }
     }
 
-    static func require() async throws { if !(await ask()) { throw Declined() } }
+    struct SamplePhotos: LocalizedError {
+        var errorDescription: String? { "These are demo photos. Sign in or upload your own to use AI." }
+    }
+
+    static func require() async throws {
+        if Library.shared.isDemo { throw SamplePhotos() }
+        if !(await ask()) { throw Declined() }
+    }
 
     static func ask() async -> Bool {
+        if Library.shared.isDemo { return false }   // sample photos never go to AI
         if UserDefaults.standard.bool(forKey: key) { return true }
         // A batch of requests right after "Not now" must not ask again for each one.
         if let d = declinedAt, Date().timeIntervalSince(d) < 30 { return false }

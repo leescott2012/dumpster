@@ -409,7 +409,7 @@ struct FileCabinetMenuView: View {
                     .frame(width: 36, height: 36)
                     .background(Circle().fill(accent))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(auth.userEmail ?? "User")
+                    Text(auth.accountName ?? "User")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundColor(primaryText.opacity(0.85))
                         .lineLimit(1)

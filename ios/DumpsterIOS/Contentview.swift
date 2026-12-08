@@ -186,6 +186,7 @@ struct ContentView: View {
                     .transition(.opacity)
             }
         }
+        .modifier(DemoOverlay(appState: appState))   // sample-content welcome + banner
         .onAppear {
             isExpanded = true
         }
@@ -274,7 +275,7 @@ struct ContentView: View {
     }
 
     /// Web: save taste, start Auto Gen or an empty dump, stamp onboarding_completed_at, claim referral, then the tour.
-    /// (Web's optional phone-verification step is skipped on iOS.)
+    /// The optional phone step follows (AccountGate), on top of the tour.
     private func finishFirstRun(useAI: Bool) {
         if let uid = auth.userId { UserDefaults.standard.set(true, forKey: doneKey(uid)) }
         Task { await ReferralManager.shared.claimAfterOnboarding() }   // sets profiles.onboarding_completed_at, then claims

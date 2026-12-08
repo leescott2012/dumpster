@@ -38,7 +38,9 @@ final class AuthManager: ObservableObject {
 
     var isSignedIn: Bool { session != nil }
     var userId: String? { session?.userId }
-    var userEmail: String? { session?.email }
+    var userEmail: String? { session.flatMap { $0.email.isEmpty ? nil : $0.email } }
+    /// What to call the account on screen: its email, else its phone number.
+    var accountName: String? { userEmail ?? session?.phone.flatMap { $0.isEmpty ? nil : "+" + $0 } }
     var jwt: String? { session?.accessToken }
 
     // MARK: - Keychain keys
@@ -112,6 +114,42 @@ final class AuthManager: ObservableObject {
         } catch {
             authError = error.localizedDescription
             CrashReporter.shared.capture(error, tags: ["action": "email_code_verify"])
+        }
+    }
+
+    // MARK: - Phone code (web: AuthContext.tsx)
+
+    /// Codes are requested through the website's /api/otp-send so its 3-per-hour limit holds.
+    /// `adding` attaches the number to the signed-in account. Returns an error message, or nil.
+    func sendPhoneCode(_ phone: String, adding: Bool) async -> String? {
+        var req = URLRequest(url: LLMService.ServerAI.baseURL.appendingPathComponent("api/otp-send"))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if adding {
+            await refreshIfStale()
+            guard let jwt else { return "Please sign in again." }
+            req.setValue("Bearer \(jwt)", forHTTPHeaderField: "Authorization")
+        }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["channel": "phone", "identifier": phone, "mode": adding ? "add" : "signin"])
+        guard let (data, resp) = try? await URLSession.shared.data(for: req) else { return "Network error. Try again." }
+        if (resp as? HTTPURLResponse)?.statusCode == 200 { return nil }
+        return (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String ?? "Could not send the code."
+    }
+
+    /// false = the code didn't work.
+    func verifyPhoneCode(_ phone: String, code: String, adding: Bool) async -> Bool {
+        authError = nil
+        do {
+            let new = try await SupabaseClient.shared.verifyPhoneOTP(phone: phone, token: code, type: adding ? "phone_change" : "sms")
+            if !adding {
+                await completeSignIn(new)
+            } else if new.userId == userId {
+                session = new
+                saveSessionToKeychain(new)
+            }
+            return true
+        } catch {
+            return false
         }
     }
 
@@ -208,12 +246,12 @@ final class AuthManager: ObservableObject {
     // MARK: - Sign Out
 
     func signOut() async {
-        if let jwt = jwt {
-            await SupabaseClient.shared.signOut(jwt: jwt)
-        }
+        let token = jwt
+        // This phone first: a bad connection must never keep someone stuck signed in (PIN lock's way out).
         session = nil
         deleteSessionFromKeychain()
         CrashReporter.shared.setUser(id: nil)
+        if let token { await SupabaseClient.shared.signOut(jwt: token) }
     }
 
     // MARK: - Token Refresh

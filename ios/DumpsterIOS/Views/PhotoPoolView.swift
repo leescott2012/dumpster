@@ -582,7 +582,8 @@ struct PhotoPoolView: View {
 
 /// Shared import path (pool picker + onboarding): saves original bytes + EXIF into the pool.
 @MainActor
-func importPickedPhotoItems(_ items: [PhotosPickerItem], into modelContext: ModelContext) async {
+func importPickedPhotoItems(_ items: [PhotosPickerItem], into context: ModelContext) async {
+    var modelContext = context
     var added = 0
     // Batches of 50: each batch's Data/decoded buffers are released (autoreleasepool)
     // and saved before the next starts, so a big pick doesn't balloon memory.
@@ -600,7 +601,11 @@ func importPickedPhotoItems(_ items: [PhotosPickerItem], into modelContext: Mode
                 PhotoEXIF.populate(p, from: data)
                 return p
             }
-            if let photo { modelContext.insert(photo); added += 1 }
+            if let photo {
+                modelContext = Library.shared.userContext(modelContext)   // ends the demo
+                modelContext.insert(photo)
+                added += 1
+            }
         }
         try? modelContext.save()
     }

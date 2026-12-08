@@ -387,6 +387,10 @@ final class Library: ObservableObject {
     private var home: String?
     private var opened: [String: ModelContainer] = [:]   // kept alive: views may still hold their models
     private(set) var didRecoverStore = false
+    /// Sample content for people who never signed in. In memory only; kept after leaving
+    /// because views may still hold its models.
+    private var demo: ModelContainer?
+    var isDemo: Bool { container === demo }
 
     private init() {
         let d = UserDefaults.standard
@@ -404,11 +408,60 @@ final class Library: ObservableObject {
         d.set(home, forKey: Self.homeKey)
         d.set(active, forKey: Self.activeKey)
         ModelContextHolder.shared.context = made.container.mainContext
-        if let signedIn = AuthManager.shared.userId { activate(signedIn) }
+        if let signedIn = AuthManager.shared.userId {
+            activate(signedIn)
+        } else if active == nil && !made.recovered && Self.hasNoMedia(made.container) {
+            startDemo()
+        } else {
+            DemoContent.removeFiles()
+        }
+    }
+
+    private static func hasNoMedia(_ c: ModelContainer) -> Bool {
+        (try? c.mainContext.fetchCount(FetchDescriptor<DumpPhoto>())) == 0
+            && (try? c.mainContext.fetchCount(FetchDescriptor<VideoItem>())) == 0
+    }
+
+    private func startDemo() {
+        guard let sample = try? ModelContainer(for: container.schema,
+                                               configurations: ModelConfiguration(isStoredInMemoryOnly: true)) else { return }
+        demo = sample
+        container = sample
+        ModelContextHolder.shared.context = sample.mainContext
+        DemoContent.seed(into: sample.mainContext)
+    }
+
+    /// Back to this iPhone's own library. Samples are thrown away; captions the visitor wrote are kept.
+    private func leaveDemo() {
+        guard isDemo, let real = opened[AccountSlots.storeName(active, home: home)] else { return }
+        let typed = (try? container.mainContext.fetch(FetchDescriptor<DumpCaption>())) ?? []
+        AIProfileSync.shared.seedIfNeeded(context: real.mainContext)
+        let have = Set(((try? real.mainContext.fetch(FetchDescriptor<DumpCaption>())) ?? []).map(\.id))
+        for c in typed where c.dumpId == nil && !have.contains(c.id) {
+            let copy = DumpCaption(id: c.id, text: c.text, style: c.style)
+            copy.favorited = c.favorited
+            copy.banned = c.banned
+            copy.deleted = c.deleted
+            copy.createdAt = c.createdAt
+            real.mainContext.insert(copy)
+        }
+        try? real.mainContext.save()
+        container = real
+        ModelContextHolder.shared.context = real.mainContext
+        LabelHealthManager.shared.reload()
+        DemoContent.removeFiles()
+    }
+
+    /// Where something the visitor adds themselves belongs: never the sample library.
+    func userContext(_ context: ModelContext) -> ModelContext {
+        guard context.container === demo else { return context }
+        leaveDemo()
+        return container.mainContext
     }
 
     /// Call before anything reads or syncs data for `user`.
     func activate(_ user: String) {
+        leaveDemo()
         let d = UserDefaults.standard
         guard let old = active else {   // first account on this phone keeps what is already there
             home = user

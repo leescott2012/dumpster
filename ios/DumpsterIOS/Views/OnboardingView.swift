@@ -3,7 +3,7 @@ import SwiftData
 import PhotosUI
 
 // Native mirror of client/src/components/OnboardingFlow.tsx — same step order, copy and rules.
-// Blocking (no dismiss). Phone verification (optional on web) is skipped on iOS: sign-in here is email-code only.
+// Blocking (no dismiss). The optional phone verification comes after it (AccountGate.swift).
 
 /// Photos required before a user can finish setup (web: MIN_PHOTOS).
 let onboardingMinPhotos = 30

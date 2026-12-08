@@ -484,7 +484,7 @@ struct DumpCardView: View {
         libraryItems = []
         appState.showStatus("Adding photos...", duration: 60)
         let ids = await importPickedPhotoItems(items, into: modelContext)
-        dump.photoIDs.append(contentsOf: ids.prefix(max(0, 20 - dump.photoIDs.count)))
+        dump.photoIDs.append(contentsOf: ids.prefix(max(0, 20 - slides.count)))
         try? modelContext.save()
         HapticManager.shared.playAdded()
         appState.showStatus(ids.isEmpty ? "Couldn't add those photos" : "Added to \(dump.title)")

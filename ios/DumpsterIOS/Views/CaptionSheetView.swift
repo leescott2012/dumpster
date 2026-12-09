@@ -72,8 +72,8 @@ struct CaptionSheetView: View {
 
     private var dumps: [PhotoDump] { allDumps.filter { !$0.archived } }
     private var selectedDump: PhotoDump? { dumps.first { $0.id == selectedID } }
-    /// Server AI costs credits; an own provider key is free.
-    private var chargesCredits: Bool { !LLMService.shared.hasAnyAPIKey }
+    /// Server AI costs credits; an own provider key is free, and so is testing.
+    private var chargesCredits: Bool { !Features.beta && !LLMService.shared.hasAnyAPIKey }
     private var costLabel: String { chargesCredits ? " · \(CreditManager.Cost.aiCaption) credits" : "" }
 
     private func photos(of dump: PhotoDump) -> [DumpPhoto] {

@@ -101,8 +101,11 @@ struct PhotoPoolView: View {
         }
         .background(Theme.bg(appState.colorMode, cs).ignoresSafeArea())
         .onChange(of: pickerItems) { _, newItems in
+            guard !newItems.isEmpty else { return }
+            pickerItems.removeAll()   // cleared now, so re-picking mid-import can't import these twice
             Task { await importPickedPhotos(newItems) }
         }
+        .onChange(of: allDumps.map(\.id), initial: true) { _, _ in exitAddModeIfDumpGone() }
         .onChange(of: appState.lightboxPhotoId) { _, newValue in
             if newValue != nil { highlightedPhotoId = nil }
         }
@@ -187,7 +190,6 @@ struct PhotoPoolView: View {
             if used { showOnce("free_scan_used_notice", "Your free first scan is used up. Scanning now costs 1 credit per photo — tap Scan when you want it.") }
         }
         .confirmationDialog("Photo Pool", isPresented: $showPoolMenu) {
-            Button("Sort by Newest") { }
             Button("Show Used Photos") { appState.activeFilters = [.used] }
             Button("Show All") { appState.activeFilters.removeAll() }
             Button("Cancel", role: .cancel) {}
@@ -311,20 +313,27 @@ struct PhotoPoolView: View {
             if !unresolved.isEmpty {
                 let hasOwnKey = await LLMService.shared.hasAnyAPIKey
                 for item in unresolved {
-                    guard let img = PhotoStorageManager.shared.loadImage(relativePath: item.relativePath) else { continue }
+                    // Decode (downsampled) and run Vision off the main actor so the app doesn't freeze.
+                    let decoded = await Task.detached {
+                        autoreleasepool { PhotoStorageManager.shared.thumbnail(relativePath: item.relativePath, maxPixel: 512) }
+                    }.value
+                    guard let img = decoded else { continue }
                     if hasOwnKey, let c = try? await LLMService.shared.classifyPhoto(
                         image: img, sensitivity: LLMService.shared.labelingSensitivity
                     ) {
                         results[item.id] = (c.category, [c.label])
                     } else {
-                        let c = PhotoAnalyzer.classifySingle(image: img)
+                        let c = await Task.detached {
+                            autoreleasepool { PhotoAnalyzer.classifySingle(image: img) }
+                        }.value
                         results[item.id] = (c.category, c.labels)
                     }
                 }
             }
 
             await MainActor.run {
-                for photo in allPhotos {
+                // Fetched fresh: photos may have been deleted while the scan ran.
+                for photo in (try? modelContext.fetch(FetchDescriptor<DumpPhoto>())) ?? [] {
                     if let r = results[photo.id] {
                         photo.category = r.category
                         photo.labels = r.labels
@@ -369,6 +378,10 @@ struct PhotoPoolView: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(Theme.text(appState.colorMode, cs))
             Spacer()
+            Button("Cancel") { cancelAddMode() }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(Theme.text2(appState.colorMode, cs))
+                .padding(.trailing, 6)
             Button {
                 addSelectedPhotosToDump()
             } label: {
@@ -392,8 +405,11 @@ struct PhotoPoolView: View {
     private func addSelectedPhotosToDump() {
         guard let dumpId = appState.addingToDumpId else { return }
         if let dump = allDumps.first(where: { $0.id == dumpId }) {
-            dump.photoIDs.append(contentsOf: selectedPhotoIDs)
+            let fresh = selectedPhotoIDs.filter { !dump.photoIDs.contains($0) }
+            let adding = fresh.prefix(max(0, 20 - dump.photoIDs.count))
+            dump.photoIDs.append(contentsOf: adding)
             try? modelContext.save()
+            if adding.count < fresh.count { appState.showStatus("A dump holds up to 20 slides") }
             // Peak zone reached?
             let newCount = dump.photoIDs.count
             if newCount >= 10 && newCount <= 12 {
@@ -401,9 +417,21 @@ struct PhotoPoolView: View {
             } else {
                 HapticManager.shared.playAdded()
             }
-            appState.addingToDumpId = nil
-            selectedPhotoIDs.removeAll()
+            cancelAddMode()
         }
+    }
+
+    private func cancelAddMode() {
+        appState.addingToDumpId = nil
+        selectedPhotoIDs.removeAll()
+    }
+
+    private func exitAddModeIfDumpGone() {
+        // Asks the store, not allDumps: a just-created dump may not be in the query yet.
+        guard let id = appState.addingToDumpId,
+              (try? modelContext.fetchCount(FetchDescriptor<PhotoDump>(predicate: #Predicate { $0.id == id }))) == 0
+        else { return }
+        cancelAddMode()
     }
 
     // MARK: - Grid
@@ -577,14 +605,17 @@ struct PhotoPoolView: View {
     }
 
     private func showOnce(_ key: String, _ message: String) {
-        guard AuthManager.shared.jwt != nil, !UserDefaults.standard.bool(forKey: key) else { return }
+        // Both notices are about credit prices, and testing is free.
+        guard !Features.beta, AuthManager.shared.jwt != nil, !UserDefaults.standard.bool(forKey: key) else { return }
         UserDefaults.standard.set(true, forKey: key)
         freeScanNotice = message
     }
 
     private func importPickedPhotos(_ items: [PhotosPickerItem]) async {
-        await importPickedPhotoItems(items, into: modelContext)
-        pickerItems.removeAll()
+        appState.showStatus("Adding photos…", duration: 600)
+        let added = await importPickedPhotoItems(items, into: modelContext)
+        let failed = items.count - added.count
+        appState.showStatus(failed > 0 ? "\(failed) couldn't be added" : "Added \(added.count) photo\(added.count == 1 ? "" : "s")")
         showOnce("free_scan_notice", "Your first \(LabelHealthConst.freeFirstScanPhotos) photos are scanned and labeled free. After that, Scan costs 1 credit per photo, and only when you tap it.")
     }
 }

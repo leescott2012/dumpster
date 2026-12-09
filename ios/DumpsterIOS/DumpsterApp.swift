@@ -52,6 +52,11 @@ struct DumpsterApp: App {
                     // Dashboard DAU — fire once per launch when already signed in
                     // (fresh sign-ins fire from AuthManager.handleCallback instead).
                     if AuthManager.shared.isSignedIn { Analytics.track(.sessionStart) }
+                    // Pull the AI profile now, so a later save here can't overwrite newer cloud data.
+                    await AuthManager.shared.refreshIfStale()
+                    if let userId = AuthManager.shared.userId, let jwt = AuthManager.shared.jwt {
+                        await AIProfileSync.shared.syncOnSignIn(userId: userId, jwt: jwt)
+                    }
                 }
         }
         .modelContainer(library.container)

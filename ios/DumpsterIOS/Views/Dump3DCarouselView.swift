@@ -93,7 +93,7 @@ struct Dump3DCarouselView: View {
         let opacity = 0.35 + (depth + 1) / 2 * 0.65        // 0.35 ... 1.0
 
         Group {
-            if let img = PhotoStorageManager.shared.loadImage(relativePath: photo.localPath) {
+            if let img = PhotoStorageManager.shared.thumbnail(relativePath: photo.localPath, maxPixel: 420) {
                 Image(uiImage: img)
                     .resizable()
                     .scaledToFill()

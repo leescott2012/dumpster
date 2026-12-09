@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 /// Snapshot-based undo/redo for the photo + dump model graph.
 ///
@@ -14,11 +15,12 @@ import Foundation
 @MainActor
 final class DumpsterUndoManager: ObservableObject {
 
-    struct DumpSnapshot {
+    struct DumpSnapshot: Hashable {
         let id: String
         let num: Int
         let title: String
         let photoIDs: [String]
+        let archived: Bool
     }
 
     struct Snapshot {
@@ -29,6 +31,13 @@ final class DumpsterUndoManager: ObservableObject {
         let photoIDs: [String]
         let dumps: [DumpSnapshot]
         let timestamp: Date
+        /// The dumps as the snapshotted action left them. Restoring is only safe while
+        /// they still look like this; anything else is later work it would destroy.
+        var after: Set<DumpSnapshot> = []
+    }
+
+    static func state(_ dumps: [PhotoDump]) -> [DumpSnapshot] {
+        dumps.map { DumpSnapshot(id: $0.id, num: $0.num, title: $0.title, photoIDs: $0.photoIDs, archived: $0.archived) }
     }
 
     @Published private(set) var canUndo: Bool = false
@@ -43,7 +52,7 @@ final class DumpsterUndoManager: ObservableObject {
     func pushSnapshot(photos: [DumpPhoto], dumps: [PhotoDump]) {
         let snap = Snapshot(
             photoIDs: photos.map { $0.id },
-            dumps: dumps.map { DumpSnapshot(id: $0.id, num: $0.num, title: $0.title, photoIDs: $0.photoIDs) },
+            dumps: Self.state(dumps),
             timestamp: Date()
         )
         undoStack.append(snap)
@@ -52,6 +61,13 @@ final class DumpsterUndoManager: ObservableObject {
             undoStack.removeFirst(undoStack.count - maxSnapshots)
         }
         refreshFlags()
+    }
+
+    /// Call right AFTER the mutation that `pushSnapshot` preceded.
+    func seal(_ context: ModelContext) {
+        guard !undoStack.isEmpty else { return }
+        let dumps = (try? context.fetch(FetchDescriptor<PhotoDump>())) ?? []
+        undoStack[undoStack.count - 1].after = Set(Self.state(dumps))
     }
 
     // MARK: - Pop

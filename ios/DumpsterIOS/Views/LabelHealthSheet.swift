@@ -41,12 +41,13 @@ struct ScanButton: View {
             .clipShape(RoundedRectangle(cornerRadius: 20))
         }
         .disabled(isRescanning || scannable == 0)
-        .accessibilityLabel(auth.isSignedIn ? "Rescan all photos, about \(cost) credits" : "Rescan all photos on this device, free")
+        .accessibilityLabel(!auth.isSignedIn ? "Rescan all photos on this device, free"
+            : Features.beta ? "Rescan all photos, free while you're testing" : "Rescan all photos, about \(cost) credits")
         .confirmationDialog("Scan \(scannable) photo\(scannable == 1 ? "" : "s")?", isPresented: $confirm, titleVisibility: .visible) {
             if !auth.isSignedIn {
                 Button("Scan on this device (free)") { onScan(false) }
             } else if canPay {
-                Button("Scan with AI · about \(cost) credits") { onScan(true) }
+                Button(Features.beta ? "Scan with AI · free while you're testing" : "Scan with AI · about \(cost) credits") { onScan(true) }
                 Button("Scan on this device (free)") { onScan(false) }
             } else {
                 Button("Get credits") { showCredits = true }
@@ -56,6 +57,8 @@ struct ScanButton: View {
         } message: {
             if !auth.isSignedIn {
                 Text("Sign in to use AI labels. On-device labels are free but less specific.")
+            } else if Features.beta {
+                Text("Free while you're testing. Videos are never scanned.")
             } else if canPay {
                 Text("AI scan is about \(cost) credits (1 per photo). You have \(credits.balance) credits. Videos are never scanned.")
             } else {
@@ -180,7 +183,7 @@ struct LabelHealthSheet: View {
 
                     // Controls
                     if mgr.freeUsed {
-                        Text("Your free first scan is used up. New photos are labeled only when you tap Scan (1 credit per photo).")
+                        Text("Your free first scan is used up. New photos are labeled only when you tap Scan (\(Features.beta ? "free while you're testing" : "1 credit per photo")).")
                             .font(.system(size: 12)).foregroundColor(.white.opacity(0.75))
                     } else {
                     HStack {

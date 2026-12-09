@@ -145,8 +145,10 @@ final class PlaceNamer {
         guard !running else { return }
         running = true
         defer { running = false }
-        for photo in photos where photo.placeName == nil {
-            guard let lat = photo.lat, let lng = photo.lng else { continue }
+        // A photo can be deleted while we wait between lookups; touching it then crashes.
+        func alive(_ p: DumpPhoto) -> Bool { !p.isDeleted && p.modelContext != nil }
+        for photo in photos {
+            guard alive(photo), photo.placeName == nil, let lat = photo.lat, let lng = photo.lng else { continue }
             let key = String(format: "%.3f,%.3f", lat, lng)   // ~110 m
             if let hit = cache[key] {
                 if !hit.isEmpty { photo.placeName = hit }
@@ -160,7 +162,7 @@ final class PlaceNamer {
                 let marks = try await geocoder.reverseGeocodeLocation(CLLocation(latitude: lat, longitude: lng))
                 let name = marks.first.flatMap(Self.describe) ?? ""
                 cache[key] = name
-                if !name.isEmpty { photo.placeName = name }
+                if !name.isEmpty, alive(photo) { photo.placeName = name }
             } catch {
                 // Throttled / offline: stop quietly, try again next time.
                 if let code = (error as? CLError)?.code, code == .network { return }

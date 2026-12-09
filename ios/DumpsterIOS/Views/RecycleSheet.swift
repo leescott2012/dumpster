@@ -268,6 +268,7 @@ struct RecycleSheet: View {
         undoManager.pushSnapshot(photos: allPhotos, dumps: dumps)
         dump.photoIDs[idx] = newId
         try? modelContext.save()
+        undoManager.seal(modelContext)
         if let new = allPhotos.first(where: { $0.id == newId }) {
             Analytics.track(.learnRecycle, metadata: ["out": photo.category, "in": new.category])
         }

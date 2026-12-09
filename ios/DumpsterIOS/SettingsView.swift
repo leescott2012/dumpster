@@ -185,7 +185,19 @@ struct SettingsView: View {
                 return
             }
             llmService.deleteAllAPIKeys()
-            try? modelContext.container.deleteAllData()   // local photos/dumps (SwiftData)
+            // Files first, then rows. Not container.deleteAllData(): Library and live @Query views still hold it.
+            for p in (try? modelContext.fetch(FetchDescriptor<DumpPhoto>())) ?? [] {
+                [p.localPath, p.originalPath].compactMap { $0 }.forEach(PhotoStorageManager.shared.deleteImage(relativePath:))
+            }
+            ((try? modelContext.fetch(FetchDescriptor<VideoItem>())) ?? []).forEach(VideoStore.deleteFiles)
+            try? modelContext.delete(model: DumpPhoto.self)
+            try? modelContext.delete(model: PhotoDump.self)
+            try? modelContext.delete(model: DumpCaption.self)
+            try? modelContext.delete(model: AITasteExample.self)
+            try? modelContext.delete(model: SavedScrub.self)
+            try? modelContext.delete(model: DumpChatMessage.self)
+            try? modelContext.delete(model: VideoItem.self)
+            try? modelContext.save()
             Library.shared.forgetSettings()
             await auth.signOut()
             isPresented = false

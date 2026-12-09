@@ -38,7 +38,6 @@ struct BugReportButton: View {
                     .clipShape(Capsule())
                     .overlay(Capsule().stroke(Color.white.opacity(0.15), lineWidth: 1))
                 }
-                .tourAnchor(.bug)
                 .padding(.trailing, 12)
                 .padding(.bottom, 44) // above home indicator
             }

@@ -85,6 +85,7 @@ struct CaptionPoolView: View {
             tabRow
             captionList
         }
+        .firstTimeHint("captions", "A caption you copy moves to Used, so you don't repeat yourself.")
         .background(Theme.bg(appState.colorMode, cs).ignoresSafeArea())
         .task(id: undo) {
             guard undo != nil else { return }

@@ -53,7 +53,6 @@ struct MainAppView: View {
                         .padding(.top, 18)
                         .padding(.bottom, 4)
                     poolTabSwitcher
-                        .tourAnchor(.pool)
                         .id("poolTop")
                     poolContent
                     Color.clear.frame(height: 80)
@@ -99,15 +98,12 @@ struct MainAppView: View {
                 if Features.social {
                     iconButton("person.2") { SocialStore.shared.openFriends = true }
                         .accessibilityLabel("Friends")
-                        .tourAnchor(.friends)
                 }
                 NotificationBellButton()
-                    .tourAnchor(.bell)
             }
             iconButton("gearshape") {
                 appState.showSettings = true
             }
-            .tourAnchor(.settings)
         }
         .padding(.horizontal, 14)
     }
@@ -132,7 +128,6 @@ struct MainAppView: View {
             .clipShape(RoundedRectangle(cornerRadius: 8))
         }
         .accessibilityLabel(credits.hasLoaded ? "\(credits.balance) credits. Open credits" : "Credits")
-        .tourAnchor(.credits)
     }
 
     private func iconButton(_ symbol: String, action: @escaping () -> Void) -> some View {
@@ -173,10 +168,11 @@ struct MainAppView: View {
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
             Button { appState.showHelp = true } label: {
-                Label("How do I\u{2026}?", systemImage: "questionmark.circle")
+                Label("How do I\u{2026}?  \u{00B7}  \(Learned.done) of \(Learned.items.count) tried", systemImage: "questionmark.circle")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(appState.accentColor)
             }
+            .tourAnchor(.help)
                 .frame(maxWidth: 340, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -382,7 +378,6 @@ struct MainAppView: View {
                 .overlay(Capsule().strokeBorder(appState.accentColor, lineWidth: 1.2))
                 .contentShape(Capsule())
             }
-            .tourAnchor(.newDump)
         }
         .padding(.horizontal, 20)
     }

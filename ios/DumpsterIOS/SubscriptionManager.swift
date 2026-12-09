@@ -112,6 +112,10 @@ final class SubscriptionManager: ObservableObject {
     // MARK: - Purchase
 
     func purchase(_ plan: Plan) async {
+        guard AuthManager.shared.isSignedIn else {
+            purchaseError = "Sign in first, so your purchase is saved to your account."
+            return
+        }
         guard let product = products.first(where: { $0.id == plan.id }) else {
             purchaseError = "Plan not available right now. Try again in a moment."
             return

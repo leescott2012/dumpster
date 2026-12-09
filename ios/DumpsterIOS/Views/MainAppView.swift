@@ -39,6 +39,7 @@ struct MainAppView: View {
                     // Reserve space for the Dynamic Island pill at the top
                     Color.clear.frame(height: 50).id("tourTop")
 
+                    header
                     hero
                     statsBar
                     if undoManager.canUndo || undoManager.canRedo {

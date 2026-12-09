@@ -16,6 +16,7 @@ struct FileCabinetMenuView: View {
     @ObservedObject private var subscription = SubscriptionManager.shared
     @Environment(\.colorScheme) private var cs
     @State private var showSignIn = false
+    @State private var confirmSignOut = false
 
     @State private var selectedTab: CabinetTab? = nil
     @State private var appearAnimation = false
@@ -155,7 +156,7 @@ struct FileCabinetMenuView: View {
                     accountCard
                         .padding(.top, 8)
 
-                    ForEach(Array(CabinetTab.allCases.filter { Features.social || $0 != .friends }.enumerated()), id: \.element.id) { index, tab in
+                    ForEach(Array(CabinetTab.allCases.filter { (Features.social || $0 != .friends) && $0 != .socialMedia }.enumerated()), id: \.element.id) { index, tab in
                         if tab == .aiTools {
                             tabFolder(tab: tab, index: index)
                         } else {
@@ -417,16 +418,19 @@ struct FileCabinetMenuView: View {
                         .foregroundColor(accent)
                 }
                 Spacer()
-                Button {
-                    Task { await auth.signOut() }
-                    dismissMenu()
-                } label: {
+                Button { confirmSignOut = true } label: {
                     Image(systemName: "rectangle.portrait.and.arrow.right")
                         .font(.system(size: 14))
                         .foregroundColor(tertiaryText)
-                        .padding(6)
+                        .padding(12)
                 }
                 .accessibilityLabel("Sign out")
+                .confirmationDialog("Sign out?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+                    Button("Sign Out", role: .destructive) {
+                        Task { await auth.signOut() }
+                        dismissMenu()
+                    }
+                }
             }
             .padding(.horizontal, 16).padding(.vertical, 14)
             .background(
@@ -557,6 +561,7 @@ struct AISettingsTabView: View {
     @AppStorage("active_scrub_id") private var activeScrubId = ""
 
     @State private var showScrubSheet = false
+    @State private var scrubToDelete: SavedScrub? = nil
     @State private var showScrubPaywall = false
     @State private var reapplyingScrub: SavedScrub? = nil
     @Query(sort: \SavedScrub.createdAt, order: .reverse) private var savedScrubs: [SavedScrub]
@@ -628,9 +633,6 @@ struct AISettingsTabView: View {
 
         CabinetSectionHeader("CAPTION STYLE", icon: "text.quote")
         captionStylePicker
-
-        CabinetSectionHeader("AUTO-DUMP INTELLIGENCE", icon: "brain")
-        intelligenceLevelPicker
     }
 
     // MARK: - YOUR AI KEYS folder
@@ -640,7 +642,7 @@ struct AISettingsTabView: View {
         activeProviderBanner
 
         CabinetSectionHeader("YOUR OWN API KEY (OPTIONAL)", icon: "key")
-        sectionNote("Stored on this iPhone only. Auto Gen and Valet use a key that passes its test instead of credits: Claude first, then Gemini, OpenAI, OpenRouter.")
+        sectionNote("Saved on this iPhone, and sent through Dumpstr's server when used. Auto Gen and Valet use a key that passes its test instead of credits: Claude first, then Gemini, OpenAI, OpenRouter.")
 
         ForEach(LLMService.LLMProvider.allCases) { provider in
             apiKeyCard(for: provider)
@@ -1041,13 +1043,17 @@ struct AISettingsTabView: View {
             .buttonStyle(.plain)
 
             // Trash = delete
-            Button { deleteScrub(scrub) } label: {
+            Button { scrubToDelete = scrub } label: {
                 Image(systemName: "trash")
                     .font(.system(size: 11))
                     .foregroundColor(tertiaryText)
-                    .padding(6)
+                    .padding(10)
             }
             .buttonStyle(.plain)
+            .confirmationDialog("Delete this saved scan?", isPresented: Binding(
+                get: { scrubToDelete === scrub }, set: { if !$0 { scrubToDelete = nil } }), titleVisibility: .visible) {
+                Button("Delete", role: .destructive) { deleteScrub(scrub) }
+            }
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 10)
@@ -1476,57 +1482,6 @@ struct AISettingsTabView: View {
 
     // MARK: - Intelligence Level
 
-    private var intelligenceLevelPicker: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(LLMService.IntelligenceLevel.allCases) { level in
-                let isSelected = llmService.intelligenceLevel == level
-                Button {
-                    llmService.intelligenceLevel = level
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 16))
-                            .foregroundColor(isSelected ? gold : tertiaryText)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(level.rawValue)
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(primaryText)
-                            Text(level.description)
-                                .font(.system(size: 11))
-                                .foregroundColor(tertiaryText)
-                        }
-
-                        Spacer()
-                    }
-                    .padding(14)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(isSelected ? gold.opacity(0.08) : cardFill)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(
-                                        isSelected ? gold.opacity(0.3) : cardBorder,
-                                        lineWidth: 1
-                                    )
-                            )
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(cardFill)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(cardBorder, lineWidth: 1)
-                )
-        )
-        .padding(.horizontal, 24)
-    }
 }
 
 // MARK: - ═══════════════════════════════════════════
@@ -1687,184 +1642,6 @@ struct LibraryStatsRow: View {
 // MARK: - ═══════════════════════════════════════════
 // MARK: Photo import settings (relocated from the removed PHOTO POOL tab; lives in ABOUT / HELP)
 // MARK: - ═══════════════════════════════════════════
-
-struct ImportSettingsSection: View {
-    @AppStorage("pool_autoAnalyze") private var autoAnalyze = true
-    @AppStorage("pool_preserveExif") private var preserveExif = true
-    @AppStorage("pool_smartThumbnails") private var smartThumbnails = true
-    @AppStorage("custom_labels") private var customLabelsJSON = "[]"
-    @State private var newLabelText = ""
-
-    private let gold = Color(hex: "#C8A96E")
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-
-            VStack(alignment: .leading, spacing: 14) {
-                settingToggle(title: "Auto-Analyze on Import", subtitle: "Run Vision AI when photos are added", isOn: $autoAnalyze)
-                settingToggle(title: "Preserve EXIF Data", subtitle: "Keep location and camera metadata", isOn: $preserveExif)
-                settingToggle(title: "Smart Thumbnails", subtitle: "Generate optimized preview images", isOn: $smartThumbnails)
-            }
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.white.opacity(0.03))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(Color.white.opacity(0.06), lineWidth: 1)
-                    )
-            )
-            .padding(.horizontal, 24)
-
-            // Label Management
-            CabinetSectionHeader("LABEL MANAGEMENT", icon: "tag")
-
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Auto-generated labels from Vision AI")
-                    .font(.system(size: 12))
-                    .foregroundColor(.white.opacity(0.35))
-
-                let categories = ["AUTOMOTIVE", "PORTRAIT", "NIGHTLIFE", "DINING", "TRAVEL",
-                                  "FITNESS", "ARCHITECTURE", "ART", "FASHION", "STUDIO"]
-                FlowLayout(spacing: 8) {
-                    ForEach(categories, id: \.self) { category in
-                        Text(category)
-                            .font(.system(size: 10, weight: .bold))
-                            .tracking(1)
-                            .foregroundColor(gold.opacity(0.7))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(
-                                Capsule().fill(gold.opacity(0.1))
-                            )
-                            .overlay(
-                                Capsule().stroke(gold.opacity(0.2), lineWidth: 1)
-                            )
-                    }
-                }
-
-                // Custom labels
-                let customLabels = parseCustomLabels()
-                if !customLabels.isEmpty {
-                    Text("CUSTOM LABELS")
-                        .font(.system(size: 9, weight: .bold))
-                        .tracking(1.5)
-                        .foregroundColor(.white.opacity(0.25))
-                        .padding(.top, 4)
-
-                    FlowLayout(spacing: 8) {
-                        ForEach(customLabels, id: \.self) { label in
-                            HStack(spacing: 4) {
-                                Text(label.uppercased())
-                                    .font(.system(size: 10, weight: .bold))
-                                    .tracking(1)
-                                    .foregroundColor(.white.opacity(0.7))
-                                Button {
-                                    removeCustomLabel(label)
-                                } label: {
-                                    Image(systemName: "xmark")
-                                        .font(.system(size: 8, weight: .bold))
-                                        .foregroundColor(.white.opacity(0.4))
-                                }
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(
-                                Capsule().fill(Color.white.opacity(0.08))
-                            )
-                            .overlay(
-                                Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1)
-                            )
-                        }
-                    }
-                }
-
-                // Add new label
-                HStack(spacing: 8) {
-                    TextField("New label...", text: $newLabelText)
-                        .font(.system(size: 13))
-                        .foregroundColor(.white)
-                        .padding(10)
-                        .background(Color.white.opacity(0.05))
-                        .cornerRadius(8)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(Color.white.opacity(0.1), lineWidth: 1)
-                        )
-
-                    Button {
-                        addCustomLabel()
-                    } label: {
-                        Text("Add")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(.black)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .background(gold)
-                            .cornerRadius(8)
-                    }
-                    .disabled(newLabelText.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.white.opacity(0.03))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(Color.white.opacity(0.06), lineWidth: 1)
-                    )
-            )
-            .padding(.horizontal, 24)
-        }
-    }
-
-    private func settingToggle(title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(.white.opacity(0.7))
-                Text(subtitle)
-                    .font(.system(size: 11))
-                    .foregroundColor(.white.opacity(0.3))
-            }
-            Spacer()
-            Toggle("", isOn: isOn)
-                .labelsHidden()
-                .tint(gold)
-        }
-    }
-
-    private func parseCustomLabels() -> [String] {
-        guard let data = customLabelsJSON.data(using: .utf8),
-              let arr = try? JSONDecoder().decode([String].self, from: data) else {
-            return []
-        }
-        return arr
-    }
-
-    private func addCustomLabel() {
-        let trimmed = newLabelText.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
-        var labels = parseCustomLabels()
-        labels.append(trimmed)
-        if let data = try? JSONEncoder().encode(labels),
-           let json = String(data: data, encoding: .utf8) {
-            customLabelsJSON = json
-        }
-        newLabelText = ""
-    }
-
-    private func removeCustomLabel(_ label: String) {
-        var labels = parseCustomLabels()
-        labels.removeAll { $0 == label }
-        if let data = try? JSONEncoder().encode(labels),
-           let json = String(data: data, encoding: .utf8) {
-            customLabelsJSON = json
-        }
-    }
-}
 
 // MARK: - Flow Layout Helper
 
@@ -2177,7 +1954,7 @@ struct AboutHelpTabView: View {
                 Divider().background(cardBorder)
                 infoRow("AI Model", value: "Claude Haiku Vision")
                 Divider().background(cardBorder)
-                infoRow("Made by", value: "Lee Scott")
+                infoRow("Made by", value: "Chamillion Collective")
             }
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -2240,9 +2017,6 @@ struct AboutHelpTabView: View {
             // ── iOS-only (not on web): relocated from the removed MY DUMPS / PHOTO POOL tabs ──
             CabinetSectionHeader("YOUR LIBRARY", icon: "tray.full")
             LibraryStatsRow(appState: appState)
-
-            CabinetSectionHeader("PHOTO IMPORT", icon: "arrow.up.circle")
-            ImportSettingsSection()
 
             CabinetSectionHeader("STORAGE", icon: "internaldrive")
             Button {

@@ -17,6 +17,7 @@ struct SettingsView: View {
     @ObservedObject private var auth = AuthManager.shared
     @Environment(\.modelContext) private var modelContext
     @State private var showDeleteConfirm = false
+    @AppStorage("dumpster_ai_consent") private var aiConsent = false
     @State private var isDeleting = false
     @State private var deleteError: String?
 
@@ -41,183 +42,12 @@ struct SettingsView: View {
                     .padding(.top, 60)
                     .padding(.bottom, 28)
 
-                    // Redirect Banner
-                    VStack(spacing: 16) {
-                        Image(systemName: "archivebox")
-                            .font(.system(size: 36, weight: .light))
-                            .foregroundColor(gold.opacity(0.5))
-
-                        Text("Settings have moved!")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundColor(.white)
-
-                        Text("All settings are now in the Main Menu.\nLong-press the Dynamic Island or tap the menu icon to open it.")
-                            .font(.system(size: 14))
-                            .foregroundColor(.white.opacity(0.4))
-                            .multilineTextAlignment(.center)
-                            .lineSpacing(5)
-                            .padding(.horizontal, 16)
-
-                        Button {
-                            isPresented = false
-                        } label: {
-                            Text("GOT IT")
-                                .font(.system(size: 13, weight: .bold))
-                                .tracking(3)
-                                .foregroundColor(.black)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 16)
-                                .background(gold)
-                                .cornerRadius(12)
-                        }
-                        .padding(.horizontal, 32)
-                        .padding(.top, 8)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 40)
-
-                    // Quick API Key Section (for convenience)
-                    sectionHeader("QUICK API KEY SETUP")
-
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Quickly add an OpenAI API key. For more providers, use the Main Menu → AI Settings.")
-                            .font(.system(size: 13))
-                            .foregroundColor(.white.opacity(0.4))
-                            .lineSpacing(4)
-
-                        HStack(spacing: 12) {
-                            Group {
-                                if isKeyVisible {
-                                    TextField("sk-...", text: $apiKeyInput)
-                                } else {
-                                    SecureField("sk-...", text: $apiKeyInput)
-                                }
-                            }
-                            .font(.system(size: 14, design: .monospaced))
-                            .foregroundColor(.white)
-                            .padding(14)
-                            .background(Color.white.opacity(0.06))
-                            .cornerRadius(10)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .stroke(Color.white.opacity(0.1), lineWidth: 1)
-                            )
-
-                            Button {
-                                isKeyVisible.toggle()
-                            } label: {
-                                Image(systemName: isKeyVisible ? "eye.slash" : "eye")
-                                    .font(.system(size: 14))
-                                    .foregroundColor(.white.opacity(0.4))
-                                    .frame(width: 44, height: 44)
-                                    .background(Color.white.opacity(0.06))
-                                    .cornerRadius(10)
-                            }
-                        }
-
-                        HStack(spacing: 12) {
-                            Button {
-                                // Save to LLMService (OpenAI provider)
-                                llmService.setAPIKey(apiKeyInput, for: .openai)
-                                showSavedConfirmation = true
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                                    showSavedConfirmation = false
-                                }
-                            } label: {
-                                Text(showSavedConfirmation ? "SAVED" : "SAVE KEY")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .tracking(2)
-                                    .foregroundColor(.black)
-                                    .padding(.horizontal, 20)
-                                    .padding(.vertical, 12)
-                                    .background(showSavedConfirmation ? Color.green : gold)
-                                    .cornerRadius(8)
-                            }
-
-                            if llmService.hasAPIKey(for: .openai) {
-                                HStack(spacing: 6) {
-                                    Circle()
-                                        .fill(Color.green)
-                                        .frame(width: 6, height: 6)
-                                    Text("Key configured")
-                                        .font(.system(size: 11))
-                                        .foregroundColor(.white.opacity(0.4))
-                                }
-                            }
-
-                            Spacer()
-
-                            if !apiKeyInput.isEmpty {
-                                Button {
-                                    apiKeyInput = ""
-                                    llmService.setAPIKey("", for: .openai)
-                                } label: {
-                                    Text("CLEAR")
-                                        .font(.system(size: 11, weight: .bold))
-                                        .tracking(1)
-                                        .foregroundColor(.red.opacity(0.7))
-                                        .padding(.horizontal, 16)
-                                        .padding(.vertical, 12)
-                                        .background(Color.red.opacity(0.1))
-                                        .cornerRadius(8)
-                                }
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 32)
-
-                    // Connected Providers
-                    sectionHeader("CONNECTED PROVIDERS")
-
-                    Text("Only one provider is used at a time — whichever connected one ranks highest below.")
-                        .font(.system(size: 11))
-                        .foregroundColor(.white.opacity(0.35))
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 8)
-
-                    VStack(spacing: 6) {
-                        ForEach(LLMService.LLMProvider.allCases) { provider in
-                            let isActive = llmService.preferredProvider() == provider
-                            HStack(spacing: 10) {
-                                Image(systemName: provider.iconName)
-                                    .font(.system(size: 12))
-                                    .foregroundColor(llmService.hasAPIKey(for: provider) ? gold : .white.opacity(0.2))
-                                    .frame(width: 24)
-
-                                Text(provider.displayName)
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundColor(.white.opacity(0.6))
-
-                                if isActive {
-                                    Text("IN USE")
-                                        .font(.system(size: 9, weight: .bold))
-                                        .foregroundColor(.black)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(gold)
-                                        .clipShape(Capsule())
-                                }
-
-                                Spacer()
-
-                                if llmService.hasAPIKey(for: provider) {
-                                    HStack(spacing: 4) {
-                                        Circle()
-                                            .fill(Color.green)
-                                            .frame(width: 5, height: 5)
-                                        Text("Connected")
-                                            .font(.system(size: 10))
-                                            .foregroundColor(.green.opacity(0.7))
-                                    }
-                                } else {
-                                    Text("Not connected")
-                                        .font(.system(size: 10))
-                                        .foregroundColor(.white.opacity(0.2))
-                                }
-                            }
-                            .padding(.vertical, 6)
-                        }
+                    sectionHeader("AI FEATURES")
+                    VStack(alignment: .leading, spacing: 8) {
+                        Toggle("Allow AI features", isOn: $aiConsent)
+                            .font(.system(size: 14, weight: .semibold)).foregroundColor(.white).tint(gold)
+                        Text("When off, Dumpstr asks before sending anything to an AI company. Your own API keys are in the menu, under Your AI Keys.")
+                            .font(.system(size: 12)).foregroundColor(.white.opacity(0.4))
                     }
                     .padding(.horizontal, 24)
                     .padding(.bottom, 32)

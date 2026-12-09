@@ -168,6 +168,10 @@ final class CreditManager: ObservableObject {
     }
 
     func purchase(_ pack: CreditPack) async {
+        guard AuthManager.shared.isSignedIn else {
+            purchaseError = "Sign in first, so your purchase is saved to your account."
+            return
+        }
         guard let product = products.first(where: { $0.id == pack.id }) else {
             // Never grant credits locally — the server ledger is the only source.
             purchaseError = "The store isn't available right now. Try again in a moment."

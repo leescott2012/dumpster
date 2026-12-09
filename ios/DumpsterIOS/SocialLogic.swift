@@ -134,7 +134,7 @@ struct TipGuide: Identifiable {
         TipGuide(id: "captions", title: "Get captions written for you", body: "Open any dump's \u{22EF} menu and generate captions in your style.",
                  steps: ["Tap the \u{22EF} button on a dump.", "Choose Generate Captions.", "Pick a tone and generate. Thumbs-up the ones you love in the Captions tab and the AI learns your voice."], canTry: true),
         TipGuide(id: "igscrub", title: "Borrow a style with Instagram Scrub", body: "Scrub any public account and save its style as a Dump Style.",
-                 steps: ["Open the menu, then AI Tools.", "Tap Scrub Instagram and enter any public account.", "Pull its photos into your pool and save its look as a Dump Style."], canTry: true),
+                 steps: ["Open the menu, then AI Tools.", "Tap Scrub Instagram and enter your account.", "Save its style as a Dump Style. It never adds photos to your pool."], canTry: true),
         TipGuide(id: "recycle", title: "Recycle swaps a photo", body: "Select a photo, tap \u{22EF}, then Recycle for a fresh one from your pool.",
                  steps: ["Tap a photo in a dump.", "Tap its \u{22EF} button.", "Choose Recycle. It swaps in a fresh photo from your pool, same spot."]),
         TipGuide(id: "export", title: "Export a dump as slides", body: "Download your dump ready to post, in order.",

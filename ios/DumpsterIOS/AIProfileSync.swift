@@ -58,6 +58,8 @@ final class AIProfileSync {
 
     // MARK: - Debounce state
     private var saveTask: Task<Void, Never>?
+    /// Account whose cloud row exists but couldn't be decoded: never write over it.
+    private var unreadableUser: String?
 
     // MARK: - One-shot sync on sign-in
 
@@ -72,22 +74,19 @@ final class AIProfileSync {
             return
         }
 
-        let cloud: CloudAIProfile?
+        let cloud: CloudAIProfile
         do {
             cloud = try await loadCloud(userId: userId, jwt: jwt)
+            unreadableUser = nil
         } catch SupabaseClient.SupabaseError.noRow {
             // New user — bootstrap from local
             try? await saveCloud(userId: userId, jwt: jwt, context: ctx)
             return
         } catch {
-            // Transient error — leave cloud alone, don't overwrite
+            // Transient or decode error — leave cloud alone, don't overwrite
+            if error is DecodingError { unreadableUser = userId }
             print("[AIProfileSync] cloud load failed — skipping sync:", error.localizedDescription)
             CrashReporter.shared.capture(error, tags: ["action": "ai_profile_sync_sign_in"])
-            return
-        }
-
-        guard let cloud else {
-            try? await saveCloud(userId: userId, jwt: jwt, context: ctx)
             return
         }
 
@@ -118,18 +117,16 @@ final class AIProfileSync {
 
     // MARK: - Load from Supabase
 
-    private func loadCloud(userId: String, jwt: String) async throws -> CloudAIProfile? {
+    private func loadCloud(userId: String, jwt: String) async throws -> CloudAIProfile {
         let query = "user_id=eq.\(userId)&select=taste_profile,ai_rules,caption_pool,dump_styles,active_dump_style,updated_at"
         let data = try await SupabaseClient.shared.get(table: "user_ai_profile", query: query, jwt: jwt)
-        guard let profile = try? JSONDecoder().decode(CloudAIProfile.self, from: data) else {
-            return nil
-        }
-        return profile
+        return try JSONDecoder().decode(CloudAIProfile.self, from: data)
     }
 
     // MARK: - Save to Supabase
 
     func saveCloud(userId: String, jwt: String, context: ModelContext) async throws {
+        guard userId != unreadableUser else { return }
         let taste = UserDefaults.standard.string(forKey: "ai_style_profile") ?? ""
         let rules = UserDefaults.standard.string(forKey: "ai_rules") ?? ""
         let rawCaptions = fetchRawCaptions(context: context)   // includes tombstones

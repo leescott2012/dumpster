@@ -69,6 +69,9 @@ struct AISuggestView: View {
     /// Photos from suggestions already shown this session; they go last so a refresh looks at fresh photos.
     @State private var seenPhotoIds: Set<String> = []
     @State private var suggestVariation = 0
+    /// Set when server AI failed and the results on screen are the on-device grouping.
+    @State private var aiNotice: String?
+    @State private var showSignIn = false
 
     // MARK: - Advanced filters (NATIVE_PORT.md §C — port of web's AutoGenAdvanced.tsx)
     @State private var filters: AutoGenFilters = .empty
@@ -220,6 +223,7 @@ struct AISuggestView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $showSignIn) { SignInView().presentationDetents([.large]) }
     }
 
     /// Kick off filtered-pool analysis automatically — no user picking.
@@ -271,17 +275,12 @@ struct AISuggestView: View {
                         .font(.system(size: 13, weight: .bold))
                         .tracking(1)
                         .foregroundColor(.white.opacity(0.5))
-                    Text("AI will use local logic to cluster your photos.\nAdd an API key in Settings for smarter results.")
+                    Text("AI will use local logic to cluster your photos.")
                         .font(.system(size: 12))
                         .multilineTextAlignment(.center)
                         .foregroundColor(.white.opacity(0.3))
                         .lineSpacing(4)
-                    Button("Add API Key") {
-                        isPresented = false
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                            appState.showSettings = true
-                        }
-                    }
+                    Button("Sign In") { showSignIn = true }
                     .font(.system(size: 11, weight: .bold))
                     .tracking(1.5)
                     .foregroundColor(gold)
@@ -469,6 +468,13 @@ struct AISuggestView: View {
     private var resultsPhase: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                if let aiNotice {
+                    Text(aiNotice)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(gold)
+                        .padding(.horizontal, 24)
+                }
+
                 Text("Review your dump before creating")
                     .font(.system(size: 13))
                     .foregroundColor(.white.opacity(0.35))
@@ -507,39 +513,21 @@ struct AISuggestView: View {
 
         DispatchQueue.global(qos: .userInitiated).async {
             for photo in photos {
-                guard let original = PhotoStorageManager.shared.loadImage(relativePath: photo.localPath) else {
-                    DispatchQueue.main.async {
-                        completed += 1
-                        self.progress = completed / total
+                autoreleasepool {
+                    // Downsampled to 512px at scale 1: bigger uploads were rejected by the server (413).
+                    guard let thumbnail = PhotoStorageManager.shared.thumbnail(relativePath: photo.localPath, maxPixel: 512) else { return }
+
+                    let filename = photo.id + ".jpg"
+                    let url = tempDir.appendingPathComponent(filename)
+                    if let data = thumbnail.jpegData(compressionQuality: 0.7) {
+                        try? data.write(to: url)
                     }
-                    continue
-                }
 
-                // Downsample to 512px for Vision analysis
-                let thumbnail: UIImage
-                let maxDim: CGFloat = 512
-                let scale = min(maxDim / original.size.width, maxDim / original.size.height, 1.0)
-                if scale < 1.0 {
-                    let newSize = CGSize(width: original.size.width * scale, height: original.size.height * scale)
-                    // Scale 1: the default is the screen's 3x, which made uploads too big for the server (413).
-                    let format = UIGraphicsImageRendererFormat.default()
-                    format.scale = 1
-                    let renderer = UIGraphicsImageRenderer(size: newSize, format: format)
-                    thumbnail = renderer.image { _ in original.draw(in: CGRect(origin: .zero, size: newSize)) }
-                } else {
-                    thumbnail = original
+                    lock.lock()
+                    loaded.append((thumbnail, url))
+                    map[filename] = photo.id
+                    lock.unlock()
                 }
-
-                let filename = photo.id + ".jpg"
-                let url = tempDir.appendingPathComponent(filename)
-                if let data = thumbnail.jpegData(compressionQuality: 0.7) {
-                    try? data.write(to: url)
-                }
-
-                lock.lock()
-                loaded.append((thumbnail, url))
-                map[filename] = photo.id
-                lock.unlock()
 
                 DispatchQueue.main.async {
                     completed += 1
@@ -605,7 +593,9 @@ struct AISuggestView: View {
 
     @MainActor
     private func serverClusters(loaded: [(UIImage, URL)], map: [String: String]) async -> [PhotoCluster]? {
+        aiNotice = nil
         guard LLMService.ServerAI.isAvailable else { return nil }
+        let unavailable = "AI unavailable, so this was grouped on your phone."
         if !CreditManager.shared.canAfford(CreditManager.Cost.aiSuggest) {
             guard await LLMService.ServerAI.ownKey() != nil else { return nil }   // own key = no credits needed
         }
@@ -632,15 +622,15 @@ struct AISuggestView: View {
                                                    variation: suggestVariation, avoidIds: Array(seenPhotoIds))
             suggestVariation += 1
             refundToken = LLMService.ServerAI.lastSuggestRefundToken
-            guard let c = found.first else { return nil }
+            guard let c = found.first else { aiNotice = unavailable; return nil }
             let photos = c.photoIds.compactMap { analyzed[$0] }
-            guard photos.count >= 2 else { return nil }
+            guard photos.count >= 2 else { aiNotice = unavailable; return nil }
             seenPhotoIds.formUnion(c.photoIds)
             unkeptAI = photos.map(\.category)
             let cat = Dictionary(grouping: photos, by: { $0.category }).max { $0.value.count < $1.value.count }?.key ?? "LIFESTYLE"
             return [PhotoCluster(title: c.name, category: cat, photos: photos, fromAI: true)]
         } catch {
-            _ = FriendlyError.message(for: error, tags: ["op": "server_suggest"])
+            aiNotice = unavailable + " " + FriendlyError.message(for: error, tags: ["op": "server_suggest"])
             return nil
         }
     }

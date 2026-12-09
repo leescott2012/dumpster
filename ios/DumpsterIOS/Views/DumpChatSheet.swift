@@ -498,10 +498,7 @@ struct DumpChatSheet: View {
     }
 
     private func loadImage(_ photo: DumpPhoto) -> UIImage? {
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let url = docs.appendingPathComponent(photo.localPath)
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return UIImage(data: data)
+        PhotoStorageManager.shared.thumbnail(relativePath: photo.localPath, maxPixel: 150)
     }
 }
 

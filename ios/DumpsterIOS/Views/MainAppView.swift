@@ -39,6 +39,7 @@ struct MainAppView: View {
                     // Reserve space for the Dynamic Island pill at the top
                     Color.clear.frame(height: 50).id("tourTop")
 
+                    header
                     hero
                     statsBar
                     if undoManager.canUndo || undoManager.canRedo {
@@ -249,28 +250,35 @@ struct MainAppView: View {
     }
 
     private func performUndo() {
-        guard let snap = undoManager.popUndo() else { return }
+        guard let snap = undoManager.popUndo(), stillMatches(snap) else { return }
         // Capture current state into redo before restoring.
-        let current = makeSnapshot()
+        var current = makeSnapshot()
+        current.after = Set(snap.dumps)
         undoManager.pushRedo(current)
         restore(snap)
     }
 
     private func performRedo() {
-        guard let snap = undoManager.popRedo() else { return }
-        let current = makeSnapshot()
+        guard let snap = undoManager.popRedo(), stillMatches(snap) else { return }
+        var current = makeSnapshot()
+        current.after = Set(snap.dumps)
         undoManager.pushSnapshotRaw(current)
         restore(snap)
+    }
+
+    /// False when the dumps changed since the snapshot's own action (AI create, delete,
+    /// photo edits, rename…): restoring would destroy that work, so the history is dropped.
+    private func stillMatches(_ snap: DumpsterUndoManager.Snapshot) -> Bool {
+        if Set(DumpsterUndoManager.state(dumps)) == snap.after { return true }
+        undoManager.clear()
+        appState.showStatus("Can't undo: your dumps changed since")
+        return false
     }
 
     private func makeSnapshot() -> DumpsterUndoManager.Snapshot {
         DumpsterUndoManager.Snapshot(
             photoIDs: allPhotos.map { $0.id },
-            dumps: dumps.map {
-                DumpsterUndoManager.DumpSnapshot(
-                    id: $0.id, num: $0.num, title: $0.title, photoIDs: $0.photoIDs
-                )
-            },
+            dumps: DumpsterUndoManager.state(dumps),
             timestamp: Date()
         )
     }
@@ -288,7 +296,7 @@ struct MainAppView: View {
                 live.photoIDs = ds.photoIDs
             } else {
                 let restored = PhotoDump(
-                    id: ds.id, num: ds.num, title: ds.title, photoIDs: ds.photoIDs
+                    id: ds.id, num: ds.num, title: ds.title, photoIDs: ds.photoIDs, archived: ds.archived
                 )
                 modelContext.insert(restored)
             }
@@ -388,6 +396,7 @@ struct MainAppView: View {
         let dump = PhotoDump(num: nextNum, title: "New Dump", photoIDs: [], isAIGenerated: false)
         modelContext.insert(dump)
         try? modelContext.save()
+        undoManager.seal(modelContext)
         appState.activeDumpId = dump.id
         // Enter pool selection mode and scroll down so user can pick photos
         appState.addingToDumpId = dump.id

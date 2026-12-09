@@ -322,6 +322,13 @@ struct OnboardingView: View {
             primary(photosLeft == 0 ? "Continue" : "Add \(photosLeft) more to continue", enabled: poolCount >= onboardingMinPhotos) {
                 withAnimation { step = .taste }
             }
+            if photosLeft > 0 {
+                Button { withAnimation { step = .taste } } label: {
+                    Text("Later").font(.system(size: 13, weight: .semibold)).foregroundColor(Color(white: 0.67))
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(white: 0.16)))
+                }.padding(.top, 10)
+            }
         }
     }
 
@@ -367,8 +374,8 @@ struct OnboardingView: View {
                 TextEditor(text: $taste).scrollContentBackground(.hidden).frame(minHeight: 110)
             })
 
-            primary(!scrubbed ? "Enter your Instagram and tap SCAN" : trimmedTaste.count < 10 ? "Describe your style to continue" : "Continue",
-                    enabled: scrubbed && trimmedTaste.count >= 10) { withAnimation { step = .finish } }
+            primary(trimmedTaste.count < 10 ? "Scan or describe your style to continue" : "Continue",
+                    enabled: trimmedTaste.count >= 10) { withAnimation { step = .finish } }
 
             Button {
                 SocialStore.shared.markInstagramLater()

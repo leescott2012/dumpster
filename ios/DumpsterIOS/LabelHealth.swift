@@ -387,7 +387,7 @@ final class LabelHealthManager: ObservableObject {
 
     /// "Fix now" on one photo — only while the free first scan lasts. Returns an error message, or nil on success.
     func fixOne(_ photo: LabelPhoto) async -> String? {
-        if freeUsed { return "Your free first scan is used up — use Scan (1 credit per photo)." }
+        if freeUsed { return "Your free first scan is used up — use Scan (\(Features.beta ? "free while you're testing" : "1 credit per photo"))." }
         let paused = "Auto-fix is paused — daily limit reached. Try again later."
         guard !photo.isVideo else { return "Videos stay on this device." }
         guard let jwt = AuthManager.shared.jwt else { return "Sign in to fix labels." }
@@ -395,7 +395,7 @@ final class LabelHealthManager: ObservableObject {
         switch await LabelService.shared.request(photos: [(photo.id, photo.path)], jwt: jwt, auto: true, audit: false) {
         case .ok(let r): applyAI(r); return nil
         case .quota(let daily): handle(quota: daily); return paused
-        case .freeUsed: freeUsed = true; return "Your free first scan is used up — use Scan (1 credit per photo)."
+        case .freeUsed: freeUsed = true; return "Your free first scan is used up — use Scan (\(Features.beta ? "free while you're testing" : "1 credit per photo"))."
         case .failed: return "Couldn't fix that label — try again."
         }
     }

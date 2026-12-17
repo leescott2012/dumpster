@@ -540,6 +540,10 @@ final class Library: ObservableObject {
 @MainActor
 enum CloudLibrary {
     private static let idsKey = "cloud_pulled_ids"   // photo + dump ids already on this iPhone
+    /// Account ids this iPhone has had, downloaded or uploaded.
+    static var known: Set<String> { Set(UserDefaults.standard.stringArray(forKey: idsKey) ?? []) }
+    static func remember(_ ids: [String]) { UserDefaults.standard.set(Array(known.union(ids)), forKey: idsKey) }
+    static func forget(_ ids: [String]) { UserDefaults.standard.set(Array(known.subtracting(ids)), forKey: idsKey) }
     private static var running = false   // one pull or upload at a time: both rewrite idsKey
 
     private struct PhotoRow: Decodable { let id: String; let url: String; let category: String?; let label: String? }
@@ -610,11 +614,14 @@ enum CloudLibrary {
         await AuthManager.shared.refreshIfStale()
         guard AuthManager.shared.userId == userId, let jwt = AuthManager.shared.jwt else { return }
         do {
-            let photos: [PhotoRow] = try await rows("photos?select=id,url,category,label&user_id=eq.\(userId)&order=order", jwt: jwt)
-            let dumps: [DumpRow] = try await rows("dumps?select=id,title&user_id=eq.\(userId)", jwt: jwt)
+            let photos = try await all(PhotoRow.self, "photos?select=id,url,category,label&user_id=eq.\(userId)", jwt: jwt)
+            let dumps = try await all(DumpRow.self, "dumps?select=id,title&user_id=eq.\(userId)", jwt: jwt)
             // An id the user deleted stays in `pulled`, so it does not come back.
             var pulled = Set(UserDefaults.standard.stringArray(forKey: idsKey) ?? [])
-            var local = Set(try context.fetch(FetchDescriptor<DumpPhoto>()).map(\.id))
+            // Under their account ids too: a photo uploaded from here must not come back as a second copy.
+            var local = Set(try context.fetch(FetchDescriptor<DumpPhoto>())
+                .flatMap { [$0.id, SocialStore.cloudDumpId($0.id), SocialStore.cloudDumpId(uploadId($0))] })
+            let localDumps = Set(try context.fetch(FetchDescriptor<PhotoDump>()).map { SocialStore.cloudDumpId($0.id) })
 
             // ponytail: one at a time; parallel downloads if big libraries feel slow
             for row in photos where !pulled.contains(row.id) && !local.contains(row.id) {
@@ -635,7 +642,7 @@ enum CloudLibrary {
                 UserDefaults.standard.set(Array(pulled), forKey: idsKey)
             }
 
-            let wanted = dumps.filter { !pulled.contains($0.id) }
+            let wanted = dumps.filter { !pulled.contains($0.id) && !localDumps.contains($0.id) }
             guard !wanted.isEmpty else { return }
             let list = wanted.map { "\"\($0.id)\"" }.joined(separator: ",")
                 .addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
@@ -644,7 +651,8 @@ enum CloudLibrary {
             let existing = try context.fetch(FetchDescriptor<PhotoDump>())
             // A website dump can reuse a photo uploaded from here, which has a different id locally.
             let uploaded = Dictionary(try context.fetch(FetchDescriptor<DumpPhoto>())
-                .map { (SocialStore.cloudDumpId(uploadId($0)), $0.id) }, uniquingKeysWith: { a, _ in a })
+                .flatMap { [(SocialStore.cloudDumpId(uploadId($0)), $0.id), (SocialStore.cloudDumpId($0.id), $0.id)] },
+                uniquingKeysWith: { a, _ in a })
             var num = existing.map(\.num).max() ?? 0
             for row in wanted where !existing.contains(where: { $0.id == row.id }) {
                 let ids = links.filter { $0.dump_id == row.id }
@@ -654,13 +662,23 @@ enum CloudLibrary {
                 guard ids.allSatisfy({ local.contains($0) || pulled.contains($0) }) else { continue }
                 num += 1
                 context.insert(PhotoDump(id: row.id, num: num, title: row.title ?? "Untitled Dump",
-                                         photoIDs: ids.compactMap { local.contains($0) ? $0 : uploaded[$0] }))
+                                         photoIDs: ids.compactMap { uploaded[$0] }))
                 pulled.insert(row.id)
             }
             try context.save()
             UserDefaults.standard.set(Array(pulled), forKey: idsKey)
         } catch {
             CrashReporter.shared.capture(error, tags: ["action": "cloud_library_pull"])
+        }
+    }
+
+    /// Every row: the server hands out at most 1000 at a time.
+    static func all<T: Decodable>(_ type: T.Type, _ path: String, jwt: String) async throws -> [T] {
+        var out: [T] = []
+        while true {
+            let page: [T] = try await rows(path + "&order=id&limit=1000&offset=\(out.count)", jwt: jwt)
+            out += page
+            if page.count < 1000 { return out }
         }
     }
 

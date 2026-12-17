@@ -177,6 +177,9 @@ struct PhotoPoolView: View {
             LabelHealthChip()
                 .padding(.horizontal, 14)
                 .padding(.top, 4)
+            TwinsChip()
+                .padding(.horizontal, 14)
+                .padding(.top, 4)
         }
         .padding(.top, 4)
         .sheet(isPresented: $showBulkDelete) {

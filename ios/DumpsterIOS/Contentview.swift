@@ -27,7 +27,7 @@ final class AppState: ObservableObject {
     // ── Native UI state ──
     @Published var activeDumpId: String?
     // ColorMode is defined in Models/AppEnums.swift (cases: dark, day, system)
-    @Published var colorMode: ColorMode = .dark {
+    @Published var colorMode: ColorMode = .system {
         didSet { UserDefaults.standard.set(colorMode.rawValue, forKey: "dumpster_colorMode") }
     }
     // PoolSize is defined in Models/AppEnums.swift (cases: small, medium, large)
@@ -101,10 +101,10 @@ struct ContentView: View {
     @StateObject private var appState = AppState()
     @StateObject private var undoManager = DumpsterUndoManager()
 
-    @State private var isExpanded = false
-    @AppStorage("dumpster_tour_seen_build") private var tourSeenBuild = ""
     private var appBuild: String { Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "" }
-    private var tourSeen: Bool { tourSeenBuild == appBuild }
+    /// Per account: a second account on the same phone still gets its tour.
+    private var tourKey: String { "dumpster_tour_seen_build_" + (auth.userId ?? "") }
+    private var tourSeen: Bool { UserDefaults.standard.string(forKey: tourKey) == appBuild }
     @AppStorage("dumpster_tip_day") private var tipDay = ""
     @State private var showTip = false
     /// Blocking first-run flow state: nil = not decided yet, else (has username).
@@ -125,23 +125,6 @@ struct ContentView: View {
             MainAppView()
                 .environmentObject(appState)
                 .environmentObject(undoManager)
-
-            dynamicIslandView
-                .padding(.top, isExpanded ? 0 : 11)
-                .ignoresSafeArea(.all)
-                .animation(.spring(response: 0.55, dampingFraction: 0.82), value: isExpanded)
-                .onTapGesture {
-                    impact.impactOccurred()
-                    withAnimation(.spring(response: 0.55, dampingFraction: 0.82)) {
-                        isExpanded.toggle()
-                    }
-                }
-                .onLongPressGesture(minimumDuration: 0.5) {
-                    impact.impactOccurred()
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-                        appState.showFileCabinet = true
-                    }
-                }
 
             if appState.showFileCabinet {
                 FileCabinetMenuView(
@@ -190,9 +173,6 @@ struct ContentView: View {
                     .transition(.opacity)
             }
         }
-        .onAppear {
-            isExpanded = true
-        }
         .onAppear { if auth.isSignedIn { social.startPolling() } }
         .task(id: auth.userId) { await decideFirstRun() }
         .onChange(of: auth.isSignedIn) { _, on in if on { social.startPolling() } else { social.stopPolling() } }
@@ -235,7 +215,7 @@ struct ContentView: View {
         }
         .onChange(of: appState.showOnboarding) { _, showing in
             guard !showing else { return }
-            tourSeenBuild = appBuild
+            UserDefaults.standard.set(appBuild, forKey: tourKey)
             tipDay = SocialLogic.localDay()             // the tour is today's lesson
             Task { await TipScheduler.schedule() }      // asks to send the daily tip
         }
@@ -257,7 +237,7 @@ struct ContentView: View {
     private func decideFirstRun() async {
         guard let uid = auth.userId else { showFirstRun = false; startTourIfNew(); return }
         if UserDefaults.standard.bool(forKey: doneKey(uid)) { startTourIfNew(); return }   // setup already finished here
-        guard let p = await OnboardingGate.load() else { return }        // can't tell: never trap the user
+        guard let p = await OnboardingGate.load() else { startTourIfNew(); return }   // can't tell: never trap the user, but still show the tour
         if p.completed { UserDefaults.standard.set(true, forKey: doneKey(uid)); startTourIfNew(); return }
         onboardingHasUsername = p.hasUsername
         withAnimation { showFirstRun = true }
@@ -293,15 +273,6 @@ struct ContentView: View {
             appState.activeDumpId = dump.id
             startTourIfNew()
         }
-    }
-
-    private var dynamicIslandView: some View {
-        let screenW = UIScreen.main.bounds.width
-        let pillW: CGFloat = isExpanded ? screenW : 126
-        let pillH: CGFloat = isExpanded ? 54 : 37
-        return Capsule()
-            .fill(Color.black)
-            .frame(width: pillW, height: pillH)
     }
 }
 

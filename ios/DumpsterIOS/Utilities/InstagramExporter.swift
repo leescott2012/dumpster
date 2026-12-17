@@ -440,7 +440,7 @@ struct DumpExportSheet: View {
     private func loadCaptions() {
         let id: String? = dump.id
         let all = (try? modelContext.fetch(FetchDescriptor<DumpCaption>(
-            predicate: #Predicate { $0.dumpId == id && !$0.deleted && !$0.banned },
+            predicate: #Predicate { $0.dumpId == id && !$0.deleted && !$0.banned && !$0.archived },
             sortBy: [SortDescriptor(\.createdAt)]))) ?? []
         captions = (all.filter(\.favorited) + all.filter { !$0.favorited }).map(\.text)
     }

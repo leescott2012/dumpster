@@ -24,7 +24,7 @@ struct DumpCaptionBubble: View {
         self.dump = dump
         let id: String? = dump.id
         _captions = Query(
-            filter: #Predicate<DumpCaption> { $0.dumpId == id && !$0.deleted && !$0.banned },
+            filter: #Predicate<DumpCaption> { $0.dumpId == id && !$0.deleted && !$0.banned && !$0.archived },
             sort: \DumpCaption.createdAt
         )
     }

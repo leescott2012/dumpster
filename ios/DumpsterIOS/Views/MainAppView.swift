@@ -37,7 +37,7 @@ struct MainAppView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     // Reserve space for the Dynamic Island pill at the top
-                    Color.clear.frame(height: 50).id("tourTop")
+                    Color.clear.frame(height: ScreenInsets.top + 6).id("tourTop")
 
                     header
                     hero
@@ -60,15 +60,15 @@ struct MainAppView: View {
                 }
             }
             .background(Theme.bg(appState.colorMode, cs).ignoresSafeArea())
-            // The always-black "Dynamic Island" pill in ContentView (Contentview.swift)
-            // sits directly behind the status bar and never changes with the theme, so a
-            // light-theme (dark-content) status bar goes invisible against it. Only follow
-            // the theme when the File Cabinet menu is up — its own opaque background fully
-            // covers that pill, so dark-content icons contrast correctly there. Otherwise
-            // force dark scheme (light-content icons) so the status bar stays readable.
-            .preferredColorScheme(appState.showFileCabinet
-                ? (appState.colorMode == .day ? .light : appState.colorMode == .dark ? .dark : nil)
-                : .dark)
+            // Follows the Appearance setting, which defaults to the phone's own light/dark mode.
+            .preferredColorScheme(appState.colorMode == .day ? .light : appState.colorMode == .dark ? .dark : nil)
+            // Content scrolls under the status bar: keep that strip the page colour.
+            .overlay(alignment: .top) {
+                Theme.bg(appState.colorMode, cs)
+                    .frame(height: ScreenInsets.top)
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
+            }
             .onAppear {
                 appState.dumpCount = dumps.count
             }

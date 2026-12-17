@@ -54,7 +54,7 @@ final class DumpCaption {
     static func forPosting(dumpID: String, in context: ModelContext) -> String? {
         let id: String? = dumpID
         let all = (try? context.fetch(FetchDescriptor<DumpCaption>(
-            predicate: #Predicate { $0.dumpId == id && !$0.deleted && !$0.banned },
+            predicate: #Predicate { $0.dumpId == id && !$0.deleted && !$0.banned && !$0.archived },
             sortBy: [SortDescriptor(\.createdAt)]))) ?? []
         return (all.first { $0.favorited } ?? all.first)?.text
     }

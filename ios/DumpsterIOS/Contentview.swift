@@ -66,6 +66,8 @@ final class AppState: ObservableObject {
     @Published var scrollToPool: UUID? = nil
     @Published var tourScroll: String? = nil
     @Published var showHelp = false
+    /// A dump whose Valet chat should open (set by the Valet pop-up button).
+    @Published var valetRequest: String? = nil
 
     // MARK: - Init
 
@@ -159,6 +161,9 @@ struct ContentView: View {
             ConfettiView(trigger: appState.confettiTrigger)
                 .allowsHitTesting(false)
                 .zIndex(45)
+
+            ValetNudge(appState: appState)
+                .zIndex(35)
 
             // Floating bug report button (NATIVE_PORT.md §2)
             BugReportButton()

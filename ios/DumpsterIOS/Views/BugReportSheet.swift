@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import SwiftData
 
 // MARK: - Bug Report Sheet (NATIVE_PORT.md §2)
 //
@@ -46,6 +47,120 @@ struct BugReportButton: View {
             BugReportSheet(isPresented: $showSheet)
                 .presentationDetents([.medium])
         }
+    }
+}
+
+// MARK: - Valet pop-up button
+//
+// After a new dump is made, a small "Ask Valet" button slides in, bobs up and down and shakes.
+// It leaves by itself after a few seconds, or when swiped away. Tap it to open Valet on that dump.
+
+struct ValetNudge: View {
+    @ObservedObject var appState: AppState
+    @Query(sort: \PhotoDump.num) private var dumps: [PhotoDump]
+
+    @State private var targetID: String?
+    @State private var visible = false
+    @State private var drag: CGSize = .zero
+    @State private var angle = 0.0
+    @State private var bob = false
+    @State private var hideTask: Task<Void, Never>?
+
+    private let gold = Color(red: 0.784, green: 0.663, blue: 0.431)
+    private static let stayFor: UInt64 = 7_000_000_000
+
+    /// Another screen is in charge: stay out of the way.
+    private var busy: Bool {
+        appState.showOnboarding || appState.showFileCabinet || appState.showAISuggest
+            || appState.lightboxPhotoId != nil || appState.cropPhotoId != nil
+    }
+
+    var body: some View {
+        VStack {
+            Spacer()
+            HStack {
+                if visible && !busy {
+                    Button(action: open) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles").font(.system(size: 13, weight: .bold))
+                            Text("Ask Valet").font(.system(size: 13, weight: .heavy))
+                        }
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .background(gold)
+                        .clipShape(Capsule())
+                        .shadow(color: gold.opacity(0.6), radius: 10)
+                    }
+                    .rotationEffect(.degrees(angle))
+                    .offset(x: drag.width, y: drag.height + (bob ? -8 : 8))
+                    .gesture(
+                        DragGesture(minimumDistance: 10)
+                            .onChanged { drag = $0.translation; hideTask?.cancel() }
+                            .onEnded { value in
+                                if abs(value.translation.width) > 50 || abs(value.translation.height) > 60 {
+                                    swipeAway(value.translation)
+                                } else {
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { drag = .zero }
+                                    scheduleHide()
+                                }
+                            }
+                    )
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+                    .accessibilityLabel("Ask Valet to improve your new dump")
+                }
+                Spacer()
+            }
+            .padding(.leading, 12)
+            .padding(.bottom, 44)   // same row as the Report button
+        }
+        .onChange(of: dumps.count) { old, new in
+            guard new == old + 1, !busy,   // one new dump, not a sync bringing many let newest = dumps.max(by: { $0.createdAt < $1.createdAt }),
+                  Date().timeIntervalSince(newest.createdAt) < 20, !newest.photoIDs.isEmpty else { return }
+            present(newest.id)
+        }
+        .task(id: visible) {
+            guard visible else { return }
+            while !Task.isCancelled {
+                HapticManager.shared.playTick()
+                for a in [-9.0, 9, -7, 7, -4, 4, 0] {
+                    withAnimation(.easeInOut(duration: 0.07)) { angle = a }
+                    try? await Task.sleep(nanoseconds: 70_000_000)
+                }
+                try? await Task.sleep(nanoseconds: 1_700_000_000)
+            }
+        }
+    }
+
+    private func present(_ id: String) {
+        targetID = id
+        drag = .zero
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.65)) { visible = true }
+        withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { bob = true }
+        HapticManager.shared.playAdded()
+        scheduleHide()
+    }
+
+    /// Gone after a few seconds with no touch.
+    private func scheduleHide() {
+        hideTask?.cancel()
+        hideTask = Task {
+            try? await Task.sleep(nanoseconds: Self.stayFor)
+            if !Task.isCancelled { await MainActor.run { withAnimation(.easeIn(duration: 0.3)) { visible = false } } }
+        }
+    }
+
+    private func swipeAway(_ t: CGSize) {
+        hideTask?.cancel()
+        withAnimation(.easeIn(duration: 0.25)) {
+            drag = CGSize(width: t.width * 6, height: t.height * 6)
+            visible = false
+        }
+    }
+
+    private func open() {
+        hideTask?.cancel()
+        appState.valetRequest = targetID
+        withAnimation(.easeIn(duration: 0.2)) { visible = false }
     }
 }
 

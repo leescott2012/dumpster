@@ -73,6 +73,10 @@ struct MainAppView: View {
                 appState.dumpCount = dumps.count
             }
             .onChange(of: dumps.count) { _, new in appState.dumpCount = new }
+            .onChange(of: appState.valetRequest) { _, id in
+                guard let id else { return }
+                withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(id, anchor: .center) }
+            }
             .onChange(of: appState.tourScroll) { _, id in
                 guard let id else { return }
                 withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(id, anchor: .center) }

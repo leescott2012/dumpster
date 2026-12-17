@@ -48,7 +48,11 @@ struct DumpsterApp: App {
                         await CloudLibrary.pull(userId: userId, context: library.container.mainContext)
                     }
                 }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                    TapHaptics.shared.install()
+                }
                 .task {
+                    TapHaptics.shared.install()
                     AccountGate.shared.start()   // optional phone step + PIN lock
                     showRecoveryAlert = library.didRecoverStore
                     AIProfileSync.shared.seedIfNeeded(context: library.container.mainContext)

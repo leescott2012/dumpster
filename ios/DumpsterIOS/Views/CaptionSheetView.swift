@@ -50,6 +50,9 @@ struct CaptionSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \PhotoDump.num) private var allDumps: [PhotoDump]
+    /// Captions replaced by a regenerate: kept so they can be brought back.
+    @Query(filter: #Predicate<DumpCaption> { $0.archived && !$0.deleted && $0.style == "ai" && $0.dumpId != nil },
+           sort: \DumpCaption.createdAt, order: .reverse) private var pastCaptions: [DumpCaption]
 
     private enum Phase { case picker, loading, result, error }
 
@@ -114,6 +117,7 @@ struct CaptionSheetView: View {
                             case .error:   errorBody
                             case .result:  resultBody
                             }
+                            if phase == .picker || phase == .result { historyBody }
                         }
                     }
                     .padding(.horizontal, 24)
@@ -306,6 +310,43 @@ struct CaptionSheetView: View {
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(active ? blue.opacity(0.4) : Color.white.opacity(0.08), lineWidth: 1))
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: Earlier captions
+
+    private var historyBody: some View {
+        let past = pastCaptions.filter { $0.dumpId == selectedID }
+        return Group {
+            if !past.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("EARLIER CAPTIONS \u{00B7} \(past.count)")
+                        .font(.system(size: 10, weight: .bold)).tracking(1.2).foregroundColor(.white.opacity(0.4))
+                    Text("Replaced when you regenerated. Restore one to put it back on the dump.")
+                        .font(.system(size: 11)).foregroundColor(.white.opacity(0.4))
+                    ForEach(past) { c in
+                        HStack(alignment: .top, spacing: 10) {
+                            Text(c.text).font(.system(size: 13)).foregroundColor(.white.opacity(0.8))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Button("Restore") {
+                                c.archived = false
+                                c.createdAt = Date()
+                                try? modelContext.save()
+                                HapticManager.shared.playSuccess()
+                            }
+                            .font(.system(size: 12, weight: .bold)).foregroundColor(gold)
+                            Button { UIPasteboard.general.string = c.text } label: {
+                                Image(systemName: "doc.on.doc").font(.system(size: 13)).foregroundColor(.white.opacity(0.5))
+                            }
+                            .accessibilityLabel("Copy caption")
+                        }
+                        .padding(12)
+                        .background(Color(white: 0.1))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
+                }
+                .padding(.top, 24)
+            }
+        }
     }
 
     // MARK: Loading / error
@@ -504,7 +545,7 @@ struct CaptionSheetView: View {
         let id: String? = dump.id
         let old = (try? modelContext.fetch(FetchDescriptor<DumpCaption>(
             predicate: #Predicate { $0.dumpId == id && !$0.deleted && $0.style == "ai" }))) ?? []
-        for c in old { c.deleted = true }
+        for c in old where !c.favorited { c.archived = true }   // history, not deleted; a liked caption stays put
         let base = Date()
         for (i, text) in caps.enumerated() {
             let c = DumpCaption(text: text, style: "ai", dumpId: dump.id)

@@ -133,8 +133,12 @@ struct AutoGenAdvancedView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "shuffle")
                         .font(.system(size: 13, weight: .semibold))
-                    Text("Mix it up")
-                        .font(.system(size: 12, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Mix it up")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("Adds some randomness to what gets picked")
+                            .font(.system(size: 10)).opacity(0.7)
+                    }
                     Spacer()
                     Text(filters.mixOn ? "ON" : "OFF")
                         .font(.system(size: 10, weight: .bold))
@@ -158,12 +162,12 @@ struct AutoGenAdvancedView: View {
                 VStack(spacing: 4) {
                     FilterCheckboxRow(
                         label: "Surprise me",
-                        hint: "Ignore filters — pick from whole pool",
+                        hint: "Ignore the filters below and pick from every unused photo",
                         checked: $filters.surprise
                     )
                     FilterCheckboxRow(
                         label: "Shuffle on re-gen",
-                        hint: "Different result each time you press Auto Gen",
+                        hint: "Press Auto Gen again and get a different set",
                         checked: $filters.shuffle
                     )
                 }
@@ -176,11 +180,12 @@ struct AutoGenAdvancedView: View {
 
     private var whenSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionLabel("When")
+            sectionLabel("Dates the photos were taken")
             HStack(spacing: 8) {
-                OptionalDateField(date: $filters.dateFrom, component: .date, disabled: disabled)
-                OptionalDateField(date: $filters.dateTo, component: .date, disabled: disabled)
+                labeled("From") { OptionalDateField(date: $filters.dateFrom, component: .date, disabled: disabled) }
+                labeled("To") { OptionalDateField(date: $filters.dateTo, component: .date, disabled: disabled) }
             }
+            note("Example: June 1 to June 30 to use only your June trip. This is when you took them, not when you post.")
         }
     }
 
@@ -188,14 +193,12 @@ struct AutoGenAdvancedView: View {
 
     private var timeSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionLabel("Time of day")
+            sectionLabel("Hours of the day the photos were taken")
             HStack(spacing: 8) {
-                OptionalDateField(date: $filters.timeFrom, component: .hourAndMinute, disabled: disabled)
-                OptionalDateField(date: $filters.timeTo, component: .hourAndMinute, disabled: disabled)
+                labeled("From") { OptionalDateField(date: $filters.timeFrom, component: .hourAndMinute, disabled: disabled) }
+                labeled("To") { OptionalDateField(date: $filters.timeTo, component: .hourAndMinute, disabled: disabled) }
             }
-            Text("Photos without EXIF time data are excluded.")
-                .font(.system(size: 10))
-                .foregroundColor(.white.opacity(0.35))
+            note("Example: 6:00 PM to 11:00 PM for evening shots. This is about when you took the photo, not when it gets posted. Leave empty to include every hour. Photos with no time saved in them are left out.")
         }
     }
 
@@ -203,7 +206,8 @@ struct AutoGenAdvancedView: View {
 
     private var categorySection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionLabel("Categories (any match)")
+            sectionLabel("Type of photo (matches any you pick)")
+            note("Example: tap Food and Travel to use only those. Leave all unselected to use every type.")
             FlowLayout(spacing: 6) {
                 ForEach(sortedCategories, id: \.self) { cat in
                     let active = filters.categories.contains(cat)
@@ -235,7 +239,7 @@ struct AutoGenAdvancedView: View {
 
     private var noteSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionLabel("Anything else?")
+            sectionLabel("Tell the AI what you want (optional)")
             TextField(
                 "e.g. lean into the warm tones, save my best shot for slide 1",
                 text: $filters.vibeNote,
@@ -253,6 +257,21 @@ struct AutoGenAdvancedView: View {
                             .stroke(Color.white.opacity(0.12), lineWidth: 1)
                     )
             )
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 10))
+            .foregroundColor(.white.opacity(0.4))
+            .lineSpacing(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func labeled<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.system(size: 10, weight: .semibold)).foregroundColor(.white.opacity(0.5))
+            content()
         }
     }
 

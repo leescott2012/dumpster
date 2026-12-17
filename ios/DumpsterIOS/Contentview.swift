@@ -27,7 +27,7 @@ final class AppState: ObservableObject {
     // ── Native UI state ──
     @Published var activeDumpId: String?
     // ColorMode is defined in Models/AppEnums.swift (cases: dark, day, system)
-    @Published var colorMode: ColorMode = .dark {
+    @Published var colorMode: ColorMode = .system {
         didSet { UserDefaults.standard.set(colorMode.rawValue, forKey: "dumpster_colorMode") }
     }
     // PoolSize is defined in Models/AppEnums.swift (cases: small, medium, large)
@@ -101,7 +101,6 @@ struct ContentView: View {
     @StateObject private var appState = AppState()
     @StateObject private var undoManager = DumpsterUndoManager()
 
-    @State private var isExpanded = false
     @AppStorage("dumpster_tour_seen_build") private var tourSeenBuild = ""
     private var appBuild: String { Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "" }
     private var tourSeen: Bool { tourSeenBuild == appBuild }
@@ -125,23 +124,6 @@ struct ContentView: View {
             MainAppView()
                 .environmentObject(appState)
                 .environmentObject(undoManager)
-
-            dynamicIslandView
-                .padding(.top, isExpanded ? 0 : 11)
-                .ignoresSafeArea(.all)
-                .animation(.spring(response: 0.55, dampingFraction: 0.82), value: isExpanded)
-                .onTapGesture {
-                    impact.impactOccurred()
-                    withAnimation(.spring(response: 0.55, dampingFraction: 0.82)) {
-                        isExpanded.toggle()
-                    }
-                }
-                .onLongPressGesture(minimumDuration: 0.5) {
-                    impact.impactOccurred()
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-                        appState.showFileCabinet = true
-                    }
-                }
 
             if appState.showFileCabinet {
                 FileCabinetMenuView(
@@ -189,9 +171,6 @@ struct ContentView: View {
                     .environmentObject(appState)
                     .transition(.opacity)
             }
-        }
-        .onAppear {
-            isExpanded = true
         }
         .onAppear { if auth.isSignedIn { social.startPolling() } }
         .task(id: auth.userId) { await decideFirstRun() }
@@ -293,15 +272,6 @@ struct ContentView: View {
             appState.activeDumpId = dump.id
             startTourIfNew()
         }
-    }
-
-    private var dynamicIslandView: some View {
-        let screenW = UIScreen.main.bounds.width
-        let pillW: CGFloat = isExpanded ? screenW : 126
-        let pillH: CGFloat = isExpanded ? 54 : 37
-        return Capsule()
-            .fill(Color.black)
-            .frame(width: pillW, height: pillH)
     }
 }
 

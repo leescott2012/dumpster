@@ -49,12 +49,8 @@ final class AccountGate: ObservableObject {
     private func wanted() -> Screen? {
         guard !leaving, let session = AuthManager.shared.session, let phone = session.phone else { return nil }
         let uid = session.userId
-        let d = UserDefaults.standard
         if !phone.isEmpty && PinLock.hasPin(uid) { return unlocked ? nil : .locked }
-        // Offers wait until first-run setup is finished (same key ContentView writes).
-        guard d.bool(forKey: "dumpster_onboarding_completed_\(uid)") else { return nil }
-        if phone.isEmpty { return d.bool(forKey: Self.phoneSkipKey(uid)) ? nil : .phone }
-        return d.bool(forKey: Self.pinDismissKey(uid)) ? nil : .choosePin
+        return nil   // no "verify your phone" or "choose a PIN" prompts: they aren't needed to use the app
     }
 
     private func refresh() {

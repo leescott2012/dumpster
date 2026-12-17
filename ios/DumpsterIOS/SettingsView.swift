@@ -50,12 +50,12 @@ struct SettingsView: View {
                             Toggle("Keep my photos and dumps on my account", isOn: $syncOn)
                                 .font(.system(size: 14, weight: .semibold)).foregroundColor(.white).tint(gold)
                                 .onChange(of: syncOn) { _, on in CloudSync.setChoice(on, for: uid) }
-                            Text("The same photos and dumps show on the website and other phones. Videos never leave this iPhone. \(sync.status)")
+                            Text("Syncs on Wi-Fi, so the same photos and dumps show on the website and other phones. Videos never leave this iPhone. \(sync.status)")
                                 .font(.system(size: 12)).foregroundColor(.white.opacity(0.4))
                         }
                         .padding(.horizontal, 24)
                         .padding(.bottom, 32)
-                        .onAppear { syncOn = CloudSync.choice(uid) ?? false }
+                        .onAppear { syncOn = CloudSync.isOn(uid) }
                     }
 
                     sectionHeader("AI FEATURES")

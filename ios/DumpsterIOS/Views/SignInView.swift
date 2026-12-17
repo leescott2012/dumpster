@@ -264,3 +264,43 @@ struct SignInView: View {
         Task { await auth.verifyEmailCode(email: email, code: code) }
     }
 }
+
+
+// MARK: - Signed-out screen
+//
+// Lee's rule: nothing happens until the person makes an account (no demo library to add photos to).
+
+struct SignedOutWall: View {
+    @State private var showSignIn = false
+    private let gold = Color(red: 0.784, green: 0.663, blue: 0.431)
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VStack(spacing: 14) {
+                Spacer()
+                Text("DUMPSTR")
+                    .font(.system(size: 34, weight: .black)).tracking(8).foregroundColor(gold)
+                Text("Turn your camera roll into Instagram photo dumps.")
+                    .font(.system(size: 15)).foregroundColor(.white.opacity(0.7))
+                    .multilineTextAlignment(.center).padding(.horizontal, 40)
+                Spacer()
+                Button { showSignIn = true } label: {
+                    Text("Create your account")
+                        .font(.system(size: 16, weight: .heavy)).foregroundColor(.black)
+                        .frame(maxWidth: .infinity).padding(.vertical, 16)
+                        .background(gold).clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                Button("I already have an account") { showSignIn = true }
+                    .font(.system(size: 14, weight: .semibold)).foregroundColor(.white.opacity(0.6))
+                    .padding(.top, 4)
+                Text("Your account keeps your photos, dumps and AI in one place.")
+                    .font(.system(size: 11)).foregroundColor(.white.opacity(0.35))
+                    .multilineTextAlignment(.center).padding(.top, 6).padding(.bottom, 24)
+            }
+            .padding(.horizontal, 28)
+        }
+        .preferredColorScheme(.dark)
+        .fullScreenCover(isPresented: $showSignIn) { SignInView() }
+    }
+}

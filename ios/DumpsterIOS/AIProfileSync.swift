@@ -422,8 +422,6 @@ final class Library: ObservableObject {
         ModelContextHolder.shared.context = made.container.mainContext
         if let signedIn = AuthManager.shared.userId {
             activate(signedIn)
-        } else if active == nil && !made.recovered && Self.hasNoMedia(made.container) {
-            startDemo()
         } else {
             DemoContent.removeFiles()
         }

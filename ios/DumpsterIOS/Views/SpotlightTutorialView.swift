@@ -170,11 +170,6 @@ struct SpotlightTutorialView: View {
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
                         .background(gold).clipShape(RoundedRectangle(cornerRadius: 10))
                 }
-                // App Review 5.1.1(v): an account can't be forced for features that work without one.
-                if !auth.isSignedIn {
-                    Button("Not now, show me around") { withAnimation { step = 0 } }
-                        .font(.system(size: 12, weight: .semibold)).foregroundColor(.white.opacity(0.5))
-                }
             }
             .padding(28).frame(maxWidth: 340)
         }

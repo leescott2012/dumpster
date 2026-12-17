@@ -19,7 +19,10 @@ struct DumpsterApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            // Nothing in the app works without an account: signed out people see only the sign-up screen.
+            Group {
+                if auth.isSignedIn { ContentView() } else { SignedOutWall() }
+            }
                 .ignoresSafeArea()
                 .environmentObject(AuthManager.shared)
                 .modelContainer(library.container)

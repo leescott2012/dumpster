@@ -101,9 +101,10 @@ struct ContentView: View {
     @StateObject private var appState = AppState()
     @StateObject private var undoManager = DumpsterUndoManager()
 
-    @AppStorage("dumpster_tour_seen_build") private var tourSeenBuild = ""
     private var appBuild: String { Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "" }
-    private var tourSeen: Bool { tourSeenBuild == appBuild }
+    /// Per account: a second account on the same phone still gets its tour.
+    private var tourKey: String { "dumpster_tour_seen_build_" + (auth.userId ?? "") }
+    private var tourSeen: Bool { UserDefaults.standard.string(forKey: tourKey) == appBuild }
     @AppStorage("dumpster_tip_day") private var tipDay = ""
     @State private var showTip = false
     /// Blocking first-run flow state: nil = not decided yet, else (has username).
@@ -214,7 +215,7 @@ struct ContentView: View {
         }
         .onChange(of: appState.showOnboarding) { _, showing in
             guard !showing else { return }
-            tourSeenBuild = appBuild
+            UserDefaults.standard.set(appBuild, forKey: tourKey)
             tipDay = SocialLogic.localDay()             // the tour is today's lesson
             Task { await TipScheduler.schedule() }      // asks to send the daily tip
         }
@@ -236,7 +237,7 @@ struct ContentView: View {
     private func decideFirstRun() async {
         guard let uid = auth.userId else { showFirstRun = false; startTourIfNew(); return }
         if UserDefaults.standard.bool(forKey: doneKey(uid)) { startTourIfNew(); return }   // setup already finished here
-        guard let p = await OnboardingGate.load() else { return }        // can't tell: never trap the user
+        guard let p = await OnboardingGate.load() else { startTourIfNew(); return }   // can't tell: never trap the user, but still show the tour
         if p.completed { UserDefaults.standard.set(true, forKey: doneKey(uid)); startTourIfNew(); return }
         onboardingHasUsername = p.hasUsername
         withAnimation { showFirstRun = true }

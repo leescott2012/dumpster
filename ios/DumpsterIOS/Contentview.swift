@@ -31,7 +31,7 @@ final class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(colorMode.rawValue, forKey: "dumpster_colorMode") }
     }
     // PoolSize is defined in Models/AppEnums.swift (cases: small, medium, large)
-    @Published var poolSize: PoolSize = .medium {
+    @Published var poolSize: PoolSize = .large {
         didSet { UserDefaults.standard.set(poolSize.rawValue, forKey: "dumpster_poolSize") }
     }
     @Published var activeFilters: Set<FilterType> = []

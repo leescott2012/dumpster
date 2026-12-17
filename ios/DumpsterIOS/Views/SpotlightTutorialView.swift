@@ -75,6 +75,10 @@ struct SpotlightTutorialView: View {
     @State private var step = SpotlightTutorialView.savedStep // -1 = welcome card
     @State private var showSignIn = false
     @State private var picks: [PhotosPickerItem] = []
+    @State private var pickerOpen = false
+    @State private var pulse = false
+    @State private var cheer: String?     // shown on the card while a finished step is celebrated
+    @State private var confetti = 0
     @ObservedObject private var auth = AuthManager.shared
     @Environment(\.modelContext) private var modelContext
     @Query private var photos: [DumpPhoto]
@@ -83,18 +87,18 @@ struct SpotlightTutorialView: View {
     private let gold = Color(red: 0.784, green: 0.663, blue: 0.431)
 
     private let steps: [TourStep] = [
-        TourStep(chapter: "ADD", target: .addPhotos, title: "Add your photos",
+        TourStep(chapter: "ADD", target: .addPhotos, title: "Feed me photos \u{1F4F8}",
                  body: "Pick the shots you want to choose from. 20 or more works best. They land in your Pool, at the bottom of the home screen.",
                  action: .addPhotos),
-        TourStep(chapter: "MAKE", target: .autoGen, title: "Make your first dump",
+        TourStep(chapter: "MAKE", target: .autoGen, title: "Now let the AI cook \u{1F9D1}\u{200D}\u{1F373}",
                  body: "Tap Auto-Generate, then the gold button, then Create Dump.", action: .autoGen),
-        TourStep(chapter: "ARRANGE", target: .photoCard, title: "Make it yours",
+        TourStep(chapter: "ARRANGE", target: .photoCard, title: "You\u{2019}re the boss \u{1F451}",
                  body: "The first photo is your cover. Press and hold any photo to drag it to a new spot.", swallow: true),
-        TourStep(chapter: "POST", target: .dumpMenu, title: "Post it",
+        TourStep(chapter: "POST", target: .dumpMenu, title: "Send it \u{1F680}",
                  body: "This \u{22EF} has Send to Instagram, captions, and Valet, your AI helper. Open it, or tap Next to post later."),
-        TourStep(chapter: "YOUR STYLE", target: .menuButton, title: "Make it sound like you",
+        TourStep(chapter: "YOUR STYLE", target: .menuButton, title: "Sound like you \u{1F3A4}",
                  body: "In this menu, AI Tools learns your style from your Instagram, so every dump comes out like you.", swallow: true),
-        TourStep(chapter: "DONE", target: .help, title: "That's it",
+        TourStep(chapter: "DONE", target: .help, title: "You\u{2019}re a dump pro \u{1F3C6}",
                  body: "Everything else is in How do I\u{2026}?, step by step. Something broken? Tap the bug.", swallow: true),
     ]
 
@@ -106,6 +110,7 @@ struct SpotlightTutorialView: View {
                 } else {
                     spotlight(geo: geo)
                 }
+                ConfettiView(trigger: confetti).allowsHitTesting(false)
                 VStack {
                     HStack {
                         Spacer()
@@ -118,7 +123,7 @@ struct SpotlightTutorialView: View {
                                 .overlay(Capsule().stroke(Color.white.opacity(0.15)))
                         }
                     }
-                    .padding(.top, 60).padding(.trailing, 16)
+                    .padding(.top, ScreenInsets.top + 8).padding(.trailing, 16)
                     Spacer()
                 }
             }
@@ -126,12 +131,14 @@ struct SpotlightTutorialView: View {
         .ignoresSafeArea()
         .sheet(isPresented: $showSignIn) { SignInView().presentationDetents([.large]) }
         .onReceive(NotificationCenter.default.publisher(for: .tourTapped)) { note in
-            guard step >= 0, steps[step].action == nil,
-                  note.object as? String == steps[step].target.rawValue else { return }
+            guard step >= 0, note.object as? String == steps[step].target.rawValue else { return }
+            SoundFX.pop()   // you tapped the glowing control
+            guard steps[step].action == nil else { return }
             advanceSoon()
         }
         .task(id: step) {
             guard step >= 0 else { return }
+            HapticManager.shared.playAdded()   // every new card lands with a double tap
             Self.savedStep = step
             if Self.savedBaseline.step != step {
                 // Sample photos don't count: the first real one is progress.
@@ -142,6 +149,8 @@ struct SpotlightTutorialView: View {
             appState.tourScroll = steps[step].target.scrollID
             moveOnIfDone()
         }
+        .photosPicker(isPresented: $pickerOpen, selection: $picks, selectionBehavior: .ordered, matching: .images)
+        .onChange(of: appState.showAISuggest) { _, _ in moveOnIfDone() }
         .onChange(of: photos.count) { _, _ in moveOnIfDone() }
         .onChange(of: dumps.count) { _, _ in moveOnIfDone() }
         .onChange(of: picks) { _, items in
@@ -158,14 +167,17 @@ struct SpotlightTutorialView: View {
         ZStack {
             Color.black.opacity(0.88).ignoresSafeArea()
             VStack(spacing: 16) {
-                Text("Welcome to Dumpstr")
+                Text("\u{1F525}").font(.system(size: 54))
+                    .scaleEffect(pulse ? 1.15 : 0.9)
+                    .onAppear { withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { pulse = true } }
+                Text("Let\u{2019}s make your first dump")
                     .font(.system(size: 24, weight: .heavy)).foregroundColor(.white)
-                Text("A dump is a set of photos you post as one Instagram carousel. Dumpstr picks and orders them for you. Let's make your first one.")
+                Text("A dump is a pile of photos you post as one Instagram carousel. Dumpstr picks the best ones and puts them in order. Takes about a minute, and you'll really make one.")
                     .font(.system(size: 14)).foregroundColor(.white.opacity(0.7))
                     .multilineTextAlignment(.center)
                 // Signed out: the account comes first. Signing in leads to setup, then back here.
                 Button { if auth.isSignedIn { withAnimation { step = 0 } } else { showSignIn = true } } label: {
-                    Text(auth.isSignedIn ? "Start the tour" : "Create your account")
+                    Text(auth.isSignedIn ? "Let\u{2019}s go \u{1F680}" : "Create your account")
                         .font(.system(size: 14, weight: .heavy)).foregroundColor(.black)
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
                         .background(gold).clipShape(RoundedRectangle(cornerRadius: 10))
@@ -194,12 +206,13 @@ struct SpotlightTutorialView: View {
                     Color.clear.contentShape(Rectangle())
                         .frame(width: r.width, height: r.height)
                         .position(x: r.midX, y: r.midY)
-                        .onTapGesture { advanceSoon() }
+                        .onTapGesture { SoundFX.pop(); advanceSoon() }
                 }
 
                 // Gold glow with an expanding ring, and an arrow bobbing toward the target.
                 // Re-keyed per step so each one starts its own animation.
-                TourGlowRing(size: r.size, corner: min(r.width, r.height) > 60 ? 16 : r.height / 2, gold: gold)
+                TourGlowRing(size: r.size, corner: min(r.width, r.height) > 60 ? 16 : r.height / 2, gold: gold,
+                             quiet: pickerOpen || appState.showAISuggest)
                     .id("ring-\(step)")
                     .position(x: r.midX, y: r.midY)
                     .allowsHitTesting(false)
@@ -215,6 +228,8 @@ struct SpotlightTutorialView: View {
             }
 
             card(s)
+                .id(step)
+                .transition(.asymmetric(insertion: .scale(scale: 0.9).combined(with: .opacity), removal: .opacity))
                 .frame(maxWidth: 360)
                 .padding(.horizontal, 16)
                 .padding(.top, 110).padding(.bottom, 40)
@@ -230,19 +245,28 @@ struct SpotlightTutorialView: View {
 
     private func card(_ s: TourStep) -> some View {
         VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 4) {
+                ForEach(0..<steps.count, id: \.self) { i in
+                    Capsule().fill(i <= step ? gold : Color.white.opacity(0.15)).frame(height: 3)
+                }
+            }
+            .padding(.bottom, 6)
             Text("\(s.chapter)  \u{00B7}  \(step + 1) OF \(steps.count)")
                 .font(.system(size: 10, weight: .bold)).tracking(1.5).foregroundColor(.white.opacity(0.4))
             Text(s.title).font(.system(size: 17, weight: .heavy)).foregroundColor(.white)
-            Text(s.body).font(.system(size: 13)).foregroundColor(.white.opacity(0.7))
+            Text(cheer ?? s.body)
+                .font(.system(size: cheer == nil ? 13 : 16, weight: cheer == nil ? .regular : .heavy))
+                .foregroundColor(cheer == nil ? .white.opacity(0.7) : gold)
                 .fixedSize(horizontal: false, vertical: true)
+            if cheer == nil {
             HStack(spacing: 16) {
                 switch s.action {
                 case .addPhotos:
-                    PhotosPicker(selection: $picks, selectionBehavior: .ordered, matching: .images) { gold("Choose photos") }
+                    Button { SoundFX.pop(); pickerOpen = true } label: { gold("Choose photos") }
                 case .autoGen:
-                    Button { appState.showAISuggest = true } label: { gold("Auto-Generate") }
+                    Button { SoundFX.pop(); appState.showAISuggest = true } label: { gold("Auto-Generate") }
                 case nil:
-                    Button { advance() } label: { gold(step == steps.count - 1 ? "Done" : "Next") }
+                    Button { SoundFX.pop(); advance() } label: { gold(step == steps.count - 1 ? "Let\u{2019}s go! \u{1F389}" : "Next") }
                 }
                 if s.action != nil {
                     Button("Skip this step") { advance() }
@@ -250,6 +274,7 @@ struct SpotlightTutorialView: View {
                 }
             }
             .padding(.top, 8)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 18).padding(.vertical, 16)
@@ -268,11 +293,28 @@ struct SpotlightTutorialView: View {
     // MARK: Actions
 
     private func moveOnIfDone() {
-        guard step >= 0, Self.savedBaseline.step == step else { return }
+        guard step >= 0, cheer == nil, Self.savedBaseline.step == step else { return }
         switch steps[step].action {
-        case .addPhotos: if !Library.shared.isDemo && photos.count > Self.savedBaseline.count { advance() }
-        case .autoGen: if dumps.count > Self.savedBaseline.count { advance() }
+        case .addPhotos:
+            if !Library.shared.isDemo && photos.count > Self.savedBaseline.count { celebrate("\u{1F525} Photos are landing in your Pool!") }
+        case .autoGen:
+            // The Auto-Generate screen covers this one; cheer once it closes.
+            if dumps.count > Self.savedBaseline.count && !appState.showAISuggest { celebrate("\u{1F389} Your first dump is ready!") }
         case nil: break
+        }
+    }
+
+    /// Confetti, a rising buzz and a big message, then on to the next card.
+    private func celebrate(_ message: String) {
+        let current = step
+        cheer = message
+        confetti += 1
+        HapticManager.shared.playSuccess()
+        SoundFX.chime()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            cheer = nil
+            guard step == current else { return }
+            advance()
         }
     }
 
@@ -285,9 +327,12 @@ struct SpotlightTutorialView: View {
 
     private func advance() {
         if step >= steps.count - 1 {
+            appState.confettiTrigger += 1   // the finale: confetti lands as the tour fades
+            HapticManager.shared.playSuccess()
+            SoundFX.chime()
             dismiss()
         } else {
-            withAnimation(.easeInOut(duration: 0.2)) { step += 1 }
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.72)) { step += 1 }
         }
     }
 
@@ -305,6 +350,7 @@ private struct TourGlowRing: View {
     let size: CGSize
     let corner: CGFloat
     let gold: Color
+    var quiet = false     // a screen is covering the tour: stay still
     @State private var go = false
 
     var body: some View {
@@ -320,6 +366,11 @@ private struct TourGlowRing: View {
         .onAppear {
             go = false
             withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { go = true }
+            if !quiet { HapticManager.shared.playPulse() }
+        }
+        // A soft heartbeat in time with every ring.
+        .onReceive(Timer.publish(every: 1.6, on: .main, in: .common).autoconnect()) { _ in
+            if !quiet { HapticManager.shared.playPulse() }
         }
     }
 }

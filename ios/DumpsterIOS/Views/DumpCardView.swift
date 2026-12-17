@@ -147,6 +147,8 @@ struct DumpCardView: View {
             PostReminderSheet(dumpID: dump.id, title: dump.title)
                 .presentationDetents([.medium])
         }
+        .onChange(of: appState.valetRequest) { _, _ in openValetIfAsked() }
+        .onAppear { openValetIfAsked() }
         .sheet(isPresented: $showChatSheet) {
             DumpChatSheet(
                 dump: dump,
@@ -577,6 +579,12 @@ struct DumpCardView: View {
             dump.photoIDs.removeAll { $0 == id }
         }
         try? modelContext.save()
+    }
+
+    private func openValetIfAsked() {
+        guard appState.valetRequest == dump.id else { return }
+        appState.valetRequest = nil
+        showChatSheet = true
     }
 
     private func deleteDump() {

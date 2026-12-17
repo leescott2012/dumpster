@@ -114,7 +114,8 @@ struct ValetNudge: View {
             .padding(.bottom, 44)   // same row as the Report button
         }
         .onChange(of: dumps.count) { old, new in
-            guard new == old + 1, !busy,   // one new dump, not a sync bringing many let newest = dumps.max(by: { $0.createdAt < $1.createdAt }),
+            // Exactly one new dump (not a sync bringing many).
+            guard new == old + 1, !busy, let newest = dumps.max(by: { $0.createdAt < $1.createdAt }),
                   Date().timeIntervalSince(newest.createdAt) < 20, !newest.photoIDs.isEmpty else { return }
             present(newest.id)
         }

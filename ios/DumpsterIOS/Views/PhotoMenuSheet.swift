@@ -46,7 +46,7 @@ struct PhotoMenuSheet: View {
                     onLightbox(); dismiss()
                 }
                 Divider().background(Color.white.opacity(0.07))
-                menuItem(icon: "crop", label: "Crop", tint: .white) {
+                menuItem(icon: "crop", label: "Crop & Filters", tint: .white) {
                     onCrop(); dismiss()
                 }
                 Divider().background(Color.white.opacity(0.07))

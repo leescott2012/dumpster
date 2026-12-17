@@ -12,6 +12,7 @@ struct PhotoCropView: View {
 
     @State private var work: UIImage?          // photo after any flips / quarter turns
     @State private var failed = false
+    @State private var showLooks = false
     @State private var edited = false
     @State private var stage: CGSize = .zero
     @State private var rect: CGRect = .zero
@@ -56,6 +57,10 @@ struct PhotoCropView: View {
             }
             .transition(.opacity)
             .task(id: photo.id) { load(photo) }
+            .fullScreenCover(isPresented: $showLooks) {
+                PhotoLooksView(photo: photo) { showLooks = false; close() }
+                    .environmentObject(appState)
+            }
         }
     }
 
@@ -95,6 +100,12 @@ struct PhotoCropView: View {
                 .accessibilityLabel("Flip")
             Button { rotate() } label: { pill(Image(systemName: "rotate.right")) }
                 .accessibilityLabel("Rotate")
+            Button { showLooks = true } label: {
+                pill(HStack(spacing: 6) { Image(systemName: "wand.and.stars"); Text("Filters") })
+            }
+            .disabled(edited)
+            .opacity(edited ? 0.4 : 1)
+            .accessibilityLabel("Filters")
             Spacer()
             Menu {
                 ForEach(Self.ratios, id: \.0) { name, value in

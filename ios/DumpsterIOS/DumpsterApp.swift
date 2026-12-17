@@ -52,6 +52,7 @@ struct DumpsterApp: App {
                     TapHaptics.shared.install()
                 }
                 .task {
+                    CloudSync.shared.start()   // photos and dumps match the account, so the website shows the same
                     TapHaptics.shared.install()
                     AccountGate.shared.start()   // optional phone step + PIN lock
                     showRecoveryAlert = library.didRecoverStore

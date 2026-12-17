@@ -18,6 +18,8 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var showDeleteConfirm = false
     @AppStorage("dumpster_ai_consent") private var aiConsent = false
+    @ObservedObject private var sync = CloudSync.shared
+    @State private var syncOn = false
     @State private var isDeleting = false
     @State private var deleteError: String?
 
@@ -41,6 +43,20 @@ struct SettingsView: View {
                     .padding(.horizontal, 24)
                     .padding(.top, 60)
                     .padding(.bottom, 28)
+
+                    if let uid = auth.userId {
+                        sectionHeader("SYNC")
+                        VStack(alignment: .leading, spacing: 8) {
+                            Toggle("Keep my photos and dumps on my account", isOn: $syncOn)
+                                .font(.system(size: 14, weight: .semibold)).foregroundColor(.white).tint(gold)
+                                .onChange(of: syncOn) { _, on in CloudSync.setChoice(on, for: uid) }
+                            Text("The same photos and dumps show on the website and other phones. Videos never leave this iPhone. \(sync.status)")
+                                .font(.system(size: 12)).foregroundColor(.white.opacity(0.4))
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 32)
+                        .onAppear { syncOn = CloudSync.choice(uid) ?? false }
+                    }
 
                     sectionHeader("AI FEATURES")
                     VStack(alignment: .leading, spacing: 8) {

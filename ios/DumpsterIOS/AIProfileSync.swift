@@ -548,7 +548,7 @@ enum CloudLibrary {
 
     /// The id a photo is uploaded under. A cropped photo gets its own, so sharing it can
     /// never show the uncropped copy that was uploaded earlier.
-    private static func uploadId(_ p: DumpPhoto) -> String {
+    static func uploadId(_ p: DumpPhoto) -> String {
         p.originalPath == nil ? p.id : SocialStore.cloudDumpId(p.id + "|" + p.localPath)
     }
 
@@ -664,7 +664,7 @@ enum CloudLibrary {
         }
     }
 
-    private static func rows<T: Decodable>(_ path: String, jwt: String) async throws -> [T] {
+    static func rows<T: Decodable>(_ path: String, jwt: String) async throws -> [T] {
         guard let url = URL(string: "\(SupabaseClient.url)/rest/v1/\(path)") else { return [] }
         var req = URLRequest(url: url)
         SupabaseClient.shared.authHeaders(jwt: jwt).forEach { req.setValue($1, forHTTPHeaderField: $0) }

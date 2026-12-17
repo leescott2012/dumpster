@@ -51,6 +51,7 @@
 		B011D0C00000000000000001 /* AuthManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C0FFEE0000000000000001 /* AuthManager.swift */; };
 		B011D0C00000000000000002 /* SupabaseClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C0FFEE0000000000000002 /* SupabaseClient.swift */; };
 		B011D0C00000000000000CC1 /* CloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C0FFEE00000000000000CC /* CloudSync.swift */; };
+		B011D0C00000000000000CD1 /* SyncLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C0FFEE00000000000000CD /* SyncLogic.swift */; };
 		B011D0C00000000000000003 /* AIProfileSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C0FFEE0000000000000003 /* AIProfileSync.swift */; };
 		B011D0C00000000000000005 /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C0FFEE0000000000000005 /* SignInView.swift */; };
 		B011D0C00000000000000006 /* SyncAccountCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C0FFEE0000000000000006 /* SyncAccountCard.swift */; };
@@ -147,6 +148,7 @@
 		D0C0FFEE0000000000000001 /* AuthManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AuthManager.swift; sourceTree = "<group>"; };
 		D0C0FFEE0000000000000002 /* SupabaseClient.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SupabaseClient.swift; sourceTree = "<group>"; };
 		D0C0FFEE00000000000000CC /* CloudSync.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CloudSync.swift; sourceTree = "<group>"; };
+		D0C0FFEE00000000000000CD /* SyncLogic.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SyncLogic.swift; sourceTree = "<group>"; };
 		D0C0FFEE0000000000000003 /* AIProfileSync.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AIProfileSync.swift; sourceTree = "<group>"; };
 		D0C0FFEE0000000000000005 /* SignInView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
 		D0C0FFEE0000000000000006 /* SyncAccountCard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SyncAccountCard.swift; sourceTree = "<group>"; };
@@ -300,6 +302,7 @@
 				D0C0FFEE0000000000000002 /* SupabaseClient.swift */,
 				D0C0FFEE0000000000000003 /* AIProfileSync.swift */,
 				D0C0FFEE00000000000000CC /* CloudSync.swift */,
+				D0C0FFEE00000000000000CD /* SyncLogic.swift */,
 				D0C0FFEE0000000000000009 /* Analytics.swift */,
 				3BEC8A6E8CED6C5D71D1B72C /* Models */,
 				B7092703833006DB08AE3502 /* Utilities */,
@@ -487,6 +490,7 @@
 				B011D0C00000000000000002 /* SupabaseClient.swift in Sources */,
 				B011D0C00000000000000003 /* AIProfileSync.swift in Sources */,
 				B011D0C00000000000000CC1 /* CloudSync.swift in Sources */,
+				B011D0C00000000000000CD1 /* SyncLogic.swift in Sources */,
 				B011D0C00000000000000005 /* SignInView.swift in Sources */,
 				B011D0C00000000000000006 /* SyncAccountCard.swift in Sources */,
 				B011D0C00000000000000007 /* BugReportSheet.swift in Sources */,

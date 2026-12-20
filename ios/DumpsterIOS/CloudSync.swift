@@ -9,7 +9,8 @@ import Network
 ///  - down: new photos and dumps from the account arrive here (CloudLibrary.pull)
 ///  - up: photos and dumps that are only on this iPhone are added to the account
 ///  - dumps both sides have are merged: photos, order and title, whichever side changed them
-/// Deleting a whole photo or dump on one side does not delete it on the other. Videos never go up. It is on by default (the website
+///  - a dump deleted on either side is deleted on the other (one changed since on this side is kept)
+/// Deleting a whole photo on one side does not delete it on the other. Videos never go up. It is on by default (the website
 /// does the same); Settings has the switch. Photos only go up on Wi-Fi.
 @MainActor
 final class CloudSync: ObservableObject {
@@ -48,6 +49,14 @@ final class CloudSync: ObservableObject {
         get { UserDefaults.standard.data(forKey: agreedKey).flatMap { try? JSONDecoder().decode([String: Agreed].self, from: $0) } ?? [:] }
         set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: agreedKey) }
     }
+    private static let deletedKey = "cloud_dumps_deleted"
+    private static var deletedHere: [String] {   // account ids of dumps deleted on this iPhone, not yet sent
+        get { UserDefaults.standard.stringArray(forKey: deletedKey) ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: deletedKey) }
+    }
+    /// The person deleted this dump. Recorded, never guessed from what's missing.
+    static func dumpDeleted(_ localId: String) { deletedHere.append(SocialStore.cloudDumpId(localId)) }
+
     private static var twins: [[String]] {   // [account id to drop, account id to keep]
         get { UserDefaults.standard.array(forKey: twinsKey) as? [[String]] ?? [] }
         set { UserDefaults.standard.set(newValue, forKey: twinsKey) }
@@ -64,6 +73,7 @@ final class CloudSync: ObservableObject {
         // Down first: whatever the website added since last time.
         await CloudLibrary.pull(userId: uid, context: context)
         do {
+            try await sendDeletions(uid)
             let done = try await up(uid, context)
             try await mergeDumps(uid, context, report: done)
         } catch { status = "Will try again" }
@@ -73,6 +83,16 @@ final class CloudSync: ObservableObject {
         await AuthManager.shared.refreshIfStale()
         guard AuthManager.shared.userId == uid, let jwt = AuthManager.shared.jwt else { throw CancellationError() }
         return jwt
+    }
+
+    private func sendDeletions(_ uid: String) async throws {
+        for id in Self.deletedHere {
+            _ = try await jwt(uid)
+            _ = try await SocialStore.shared.dumpUpload(["action": "delete_dump", "dumpId": id])
+            guard AuthManager.shared.userId == uid else { throw CancellationError() }
+            Self.deletedHere.removeAll { $0 == id }
+            Self.agreed[id] = nil
+        }
     }
 
     /// Build 21 could download a photo or dump this iPhone had just uploaded and show it twice.
@@ -160,10 +180,11 @@ final class CloudSync: ObservableObject {
             }
         }
 
+        let met = Self.agreed
         let cloudOf = Dictionary(try context.fetch(FetchDescriptor<DumpPhoto>()).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let newDumps = try context.fetch(FetchDescriptor<PhotoDump>()).compactMap { dump -> (id: String, cloudId: String, title: String, photos: [String])? in
             let cid = SocialStore.cloudDumpId(dump.id)
-            guard !dumpsInCloud.contains(cid), !known.contains(cid) else { return nil }
+            guard !dumpsInCloud.contains(cid), !known.contains(cid), met[cid] == nil else { return nil }
             let ids = dump.photoIDs.compactMap { cloudOf[$0] }.map(Self.cloudId)
             return ids.isEmpty || ids.count > 20 ? nil : (dump.id, cid, dump.title, ids)
         }
@@ -195,7 +216,19 @@ final class CloudSync: ObservableObject {
 
         for dump in try context.fetch(FetchDescriptor<PhotoDump>()) {
             let cid = SocialStore.cloudDumpId(dump.id)
-            guard dump.modelContext != nil, let cloudTitle = titles[cid] else { continue }
+            guard dump.modelContext != nil else { continue }
+            guard let cloudTitle = titles[cid] else {
+                // Both sides had it and the account no longer does: it was deleted on the website.
+                guard let last = Self.agreed[cid], AuthManager.shared.userId == uid else { continue }
+                Self.agreed[cid] = nil
+                if dump.title == last.title && dump.photoIDs.compactMap({ byLocal[$0] }) == last.photos {
+                    InstagramHandoff.shared.cancelReminder(dumpID: dump.id)
+                    context.delete(dump)
+                } else {
+                    CloudLibrary.forget([cid])   // changed here since: keep it, and send it up again
+                }
+                continue
+            }
             let before = dump.photoIDs, title = dump.title, last = Self.agreed[cid]
             let mine = before.compactMap { byLocal[$0] }
             let theirs = (links[cid] ?? []).sorted { ($0.order ?? 0) < ($1.order ?? 0) }.map(\.photo_id)

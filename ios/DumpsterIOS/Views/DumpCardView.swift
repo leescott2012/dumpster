@@ -590,6 +590,7 @@ struct DumpCardView: View {
     private func deleteDump() {
         HapticManager.shared.playDelete()
         InstagramHandoff.shared.cancelReminder(dumpID: dump.id)
+        CloudSync.dumpDeleted(dump.id)
         modelContext.delete(dump)
         try? modelContext.save()
     }

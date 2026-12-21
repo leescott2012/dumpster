@@ -95,7 +95,7 @@ enum AccountSlots {
     static let personalKeys = [
         "ai_style_profile", "ai_engagement_playbook", "ai_rules", "dump_styles", "active_dump_style",
         "active_scrub_id", "ig_handle", "dumpster_ig_handle", "ig_handle_pushed_value", "ig_pending_day",
-        "ig_pending_unsynced", "custom_labels", "label_health_v1", "cloud_pulled_ids", "cloud_dumps_agreed", "cloud_dumps_deleted", "cloud_first_merge_done", "cloud_twins_to_merge", "exifBackfillTried",
+        "ig_pending_unsynced", "custom_labels", "label_health_v1", "cloud_pulled_ids", "cloud_dumps_agreed", "cloud_caps_agreed", "cloud_dumps_deleted", "cloud_first_merge_done", "cloud_twins_to_merge", "exifBackfillTried",
         "llm_caption_style", "dumpster_ai_consent", "tip_used_events",
     ]
 

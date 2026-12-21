@@ -50,6 +50,7 @@ struct DumpsterApp: App {
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                     TapHaptics.shared.install()
+                    CloudSync.shared.kick()
                 }
                 .task {
                     CloudSync.shared.start()   // photos and dumps match the account, so the website shows the same

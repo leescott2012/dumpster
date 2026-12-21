@@ -5,7 +5,7 @@ import Network
 
 /// Keeps this iPhone and the account (so the website too) showing the same photos and dumps.
 ///
-/// Both ways, about once a minute while the app is open:
+/// Both ways, every 15 seconds while the app is open, and right away when the app opens or a dump is deleted:
 ///  - down: new photos and dumps from the account arrive here (CloudLibrary.pull)
 ///  - up: photos and dumps that are only on this iPhone are added to the account
 ///  - dumps both sides have are merged: photos, order and title, whichever side changed them
@@ -31,13 +31,16 @@ final class CloudSync: ObservableObject {
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.round()
-                try? await Task.sleep(for: .seconds(45))
+                try? await Task.sleep(for: .seconds(15))
             }
         }
     }
 
+    /// Sync right now (app opened, something deleted) instead of waiting for the next round.
+    func kick() { Task { await round() } }
+
     private struct IdRow: Decodable { let id: String }
-    private struct DumpRow: Decodable { let id: String; let title: String? }
+    private struct DumpRow: Decodable { let id: String; let title: String?; let captions: [String]? }
     private struct LinkRow: Decodable { let dump_id: String; let photo_id: String; let order: Int? }
     /// A dump as both sides last agreed on it.
     private struct Agreed: Codable { var photos: [String]; var title: String }
@@ -48,6 +51,11 @@ final class CloudSync: ObservableObject {
     private static var agreed: [String: Agreed] {
         get { UserDefaults.standard.data(forKey: agreedKey).flatMap { try? JSONDecoder().decode([String: Agreed].self, from: $0) } ?? [:] }
         set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: agreedKey) }
+    }
+    private static let capsKey = "cloud_caps_agreed"   // each dump's captions as both sides last agreed (per account)
+    private static var agreedCaps: [String: [String]] {
+        get { UserDefaults.standard.dictionary(forKey: capsKey) as? [String: [String]] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: capsKey) }
     }
     private static let deletedKey = "cloud_dumps_deleted"
     private static var deletedHere: [String] {   // account ids of dumps deleted on this iPhone, not yet sent
@@ -201,7 +209,7 @@ final class CloudSync: ObservableObject {
 
     /// Dumps both sides have: same photos, same order, same title, whichever side changed them.
     private func mergeDumps(_ uid: String, _ context: ModelContext, report: Bool) async throws {
-        let rows = try await CloudLibrary.all(DumpRow.self, "dumps?select=id,title&user_id=eq.\(uid)", jwt: jwt(uid))
+        let rows = try await CloudLibrary.all(DumpRow.self, "dumps?select=id,title,captions&user_id=eq.\(uid)", jwt: jwt(uid))
         let titles = Dictionary(rows.map { ($0.id, $0.title ?? "") }, uniquingKeysWith: { a, _ in a })
         var links: [String: [LinkRow]] = [:]
         for start in stride(from: 0, to: rows.count, by: 40) {
@@ -251,8 +259,32 @@ final class CloudSync: ObservableObject {
             if newTitle != title { dump.title = newTitle }
             Self.agreed[cid] = Agreed(photos: merged, title: newTitle)
         }
+        try await mergeCaptions(uid, rows, context)
         try context.save()
         if report { status = "In sync: \(photos.count) photos" }
+    }
+
+    /// Each dump's captions, both ways. A caption removed on one side is removed on the other.
+    private func mergeCaptions(_ uid: String, _ rows: [DumpRow], _ context: ModelContext) async throws {
+        let cloud = Dictionary(rows.map { ($0.id, $0.captions ?? []) }, uniquingKeysWith: { a, _ in a })
+        for dump in try context.fetch(FetchDescriptor<PhotoDump>()) where dump.modelContext != nil {
+            let cid = SocialStore.cloudDumpId(dump.id), localId: String? = dump.id
+            guard let theirs = cloud[cid] else { continue }
+            let own = (try? context.fetch(FetchDescriptor<DumpCaption>(
+                predicate: #Predicate { $0.dumpId == localId && !$0.deleted && !$0.banned && !$0.archived },
+                sortBy: [SortDescriptor(\.createdAt)]))) ?? []
+            let mine = SyncLogic.unique(own.map(\.text))
+            let merged = SyncLogic.mergeCaptions(last: Self.agreedCaps[cid], mine: mine, theirs: theirs)
+            if merged != theirs {
+                _ = try await jwt(uid)
+                guard (try? await SocialStore.shared.dumpUpload(["action": "set_captions", "dumpId": cid, "captions": merged])) != nil else { continue }
+            }
+            if merged != mine {
+                for c in own where !merged.contains(c.text) { c.deleted = true }
+                for text in merged where !mine.contains(text) { context.insert(DumpCaption(text: text, dumpId: dump.id)) }
+            }
+            Self.agreedCaps[cid] = merged
+        }
     }
 
     // MARK: Two copies of one picture

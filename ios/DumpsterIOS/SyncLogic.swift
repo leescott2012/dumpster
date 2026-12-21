@@ -22,6 +22,14 @@ enum SyncLogic {
         return out
     }
 
+    /// A dump's captions, same idea as mergeOrder: only one side changed since both agreed -> take that side;
+    /// both changed (or first meeting) -> keep everything from both. Same rules as mergeCaps in workspaceSync.ts.
+    static func mergeCaptions(last: [String]?, mine: [String], theirs: [String]) -> [String] {
+        if mine == theirs { return mine }
+        if let last { if mine == last { return theirs }; if theirs == last { return mine } }
+        return unique(mine + theirs)
+    }
+
     static func unique(_ a: [String]) -> [String] {
         var seen = Set<String>()
         return a.filter { seen.insert($0).inserted }

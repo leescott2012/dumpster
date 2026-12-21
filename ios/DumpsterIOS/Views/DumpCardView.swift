@@ -593,6 +593,7 @@ struct DumpCardView: View {
         CloudSync.dumpDeleted(dump.id)
         modelContext.delete(dump)
         try? modelContext.save()
+        CloudSync.shared.kick()
     }
 
     private func sendToInstagram() {

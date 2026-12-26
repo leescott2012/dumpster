@@ -45,6 +45,10 @@ struct PhotoCardView: View {
     @State private var showPhotoMenu = false
     @State private var isDragging = false
     @State private var lastTapTime: Date = .distantPast
+    /// Thumbnail decoded off the main thread (see `loadThumbnail`).
+    @State private var loadedThumb: UIImage?
+    /// Which path+size `loadedThumb` belongs to, so a crop never shows the old image.
+    @State private var loadedThumbKey: String?
 
     private var isDumpContext: Bool {
         if case .dump = context { return true }
@@ -121,12 +125,42 @@ struct PhotoCardView: View {
 
     // MARK: - Layers
 
+    private var thumbMaxPixel: CGFloat {
+        max(size.width, size.height) * UIScreen.main.scale
+    }
+
+    private var thumbKey: String {
+        "\(photo.localPath)#\(Int(thumbMaxPixel.rounded(.up)))"
+    }
+
+    /// Cache hits show at once; misses are read and decoded in the background so
+    /// the grid never blocks the main thread on disk I/O (Sentry app hangs).
+    private var currentThumb: UIImage? {
+        if loadedThumbKey == thumbKey, let img = loadedThumb { return img }
+        return PhotoStorageManager.shared.cachedThumbnail(
+            relativePath: photo.localPath, maxPixel: thumbMaxPixel)
+    }
+
+    private func loadThumbnail() async {
+        let path = photo.localPath
+        let px = thumbMaxPixel
+        let key = thumbKey
+        if let hit = PhotoStorageManager.shared.cachedThumbnail(relativePath: path, maxPixel: px) {
+            loadedThumb = hit
+            loadedThumbKey = key
+            return
+        }
+        let img = await Task.detached(priority: .userInitiated) {
+            PhotoStorageManager.shared.thumbnail(relativePath: path, maxPixel: px)
+        }.value
+        guard !Task.isCancelled else { return }
+        loadedThumb = img
+        loadedThumbKey = key
+    }
+
     private var imageLayer: some View {
         Group {
-            if let img = PhotoStorageManager.shared.thumbnail(
-                relativePath: photo.localPath,
-                maxPixel: max(size.width, size.height) * UIScreen.main.scale
-            ) {
+            if let img = currentThumb {
                 Image(uiImage: img)
                     .resizable()
                     .scaledToFill()
@@ -141,6 +175,9 @@ struct PhotoCardView: View {
         }
         .frame(width: size.width, height: size.height)
         .clipped()
+        .task(id: thumbKey) {
+            await loadThumbnail()
+        }
     }
 
     private var usedOverlay: some View {

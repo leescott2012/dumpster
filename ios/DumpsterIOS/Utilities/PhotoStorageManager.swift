@@ -104,10 +104,11 @@ final class PhotoStorageManager {
     func thumbnail(relativePath: String, maxPixel: CGFloat) -> UIImage? {
         guard !VideoStore.isVideoPath(relativePath) else { return nil }
         let px = Int(maxPixel.rounded(.up))
-        let key = "\(relativePath)#\(px)" as NSString
+        let key = Self.thumbKey(relativePath, px)
         if let hit = thumbCache.object(forKey: key) { return hit }
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let url = docs.appendingPathComponent(relativePath)
+        // isDirectory: false stops Foundation from stat-ing the disk to find out.
+        let url = docs.appendingPathComponent(relativePath, isDirectory: false)
         let opts = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceShouldCacheImmediately: true,
@@ -119,6 +120,17 @@ final class PhotoStorageManager {
         let img = UIImage(cgImage: cg)
         thumbCache.setObject(img, forKey: key, cost: cg.width * cg.height * 4)
         return img
+    }
+
+    /// Cache-only lookup: never touches the disk, so it is safe to call from a
+    /// SwiftUI view body. Returns nil on a miss; load with `thumbnail(...)` off
+    /// the main thread.
+    func cachedThumbnail(relativePath: String, maxPixel: CGFloat) -> UIImage? {
+        thumbCache.object(forKey: Self.thumbKey(relativePath, Int(maxPixel.rounded(.up))))
+    }
+
+    private static func thumbKey(_ relativePath: String, _ px: Int) -> NSString {
+        "\(relativePath)#\(px)" as NSString
     }
 
     // MARK: - Delete
